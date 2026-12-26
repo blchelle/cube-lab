@@ -9,7 +9,7 @@ const res = await p.evaluate(async () => {
   for (const L of cubeTest.LESSONS) for (const a of L.algs) {
     cubeTest.load(a.alg); await cubeTest.queue;
     const scrambled = !cubeSolved();
-    document.getElementById('speed').value = 80; cubeTest.play(); await cubeTest.queue;
+    for (const t of cubeTest.parse(a.alg)) await cubeTest.turn(t, 0);
     out.push([a.name, scrambled || a.alg.length < 3, cubeSolved()]);
   }
   return out;
@@ -28,5 +28,16 @@ console.log(await p.evaluate(() => {
     out.push(m + ':' + (moved.dot(tip) > 0.9 ? 'ok' : 'WRONG'));
   }
   return out.join(' ');
+}));
+// practice: setup has earlier steps done and this one not; its solution completes the step
+console.log(await p.evaluate(async () => {
+  const out = [];
+  for (let k = 1; k <= 7; k++) for (let n = 0; n < 8; n++) {
+    cubeTest.startPractice(k); await cubeTest.queue;
+    const before = cubeTest.goalMet(k - 1) && !cubeTest.goalMet(k);
+    for (const t of cubeTest.parse(cubeTest.practiceSol)) await cubeTest.turn(t, 0);
+    if (!before || !cubeTest.goalMet(k)) out.push(`lesson ${k} FAIL: ${cubeTest.practiceSol}`);
+  }
+  return out.length ? out.join('\n') : 'practice: all ok';
 }));
 await b.close();
