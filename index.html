@@ -119,23 +119,47 @@ const LESSONS = [
 
   { title: '1 · White cross', body: `
     <h2>Goal: a white plus on the bottom</h2>
-    <p>Make a white cross around the white center (bottom), where each edge's other color matches the side center.</p>
+    <p>All four white edges sit around the white center on the bottom, white facing down. Each edge's other color matches the side center it touches.</p>
+
+    <h2>For a white edge in the top layer</h2>
+    <ol>
+      <li><b>Line it up.</b> Look at the edge's other color (not white). Turn <code>U</code> until the edge sits over the center of that color.</li>
+      <li><b>Turn the cube to face it.</b> Press <code>y</code> until that center is in front. The edge is now at the top of the front face.</li>
+      <li><b>Check which way white faces, then do one algorithm:</b>
+        <ul>
+          <li>White on top: <code>F2</code></li>
+          <li>White facing you: <code>U' R' F R</code></li>
+        </ul>
+      </li>
+    </ol>
+    <p><b>Both algorithms only work from that exact spot:</b> the edge at the top-front, over its matching center. If the edge is on the right, the left or the back, do steps 1 and 2 first.</p>
+
+    <h2>For a white edge that isn't in the top layer</h2>
+    <p>Lift it to the top first, then follow the steps above.</p>
     <ul>
-      <li>Find a white edge in the top layer.</li>
-      <li>Turn <code>U</code> until its side color sits above the matching center.</li>
-      <li>If white faces up: turn that face twice (<code>F2</code>).</li>
-      <li>If white faces out: use the second algorithm.</li>
-      <li>Edges stuck in the middle or bottom: turn that face once to bring them to the top first.</li>
+      <li><b>In the middle layer:</b> press <code>y</code> until it's at the front-right, then do <code>R U R'</code>. The <code>R'</code> puts back anything the <code>R</code> knocked out.</li>
+      <li><b>In the bottom, but in the wrong spot or flipped:</b> press <code>y</code> until it's in front, then do <code>F2</code>.</li>
     </ul>
-    <p>The cross is mostly intuitive — play with it until it clicks.</p>`,
+    <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:'White facing up', alg:'F2', why:[
-        'The white-green edge is on top, right above the green center. Turn the front face twice to drop it into the bottom, white facing down.'] },
-      { name:'White facing out (flipped)', alg:"U' R' F R", why:[
-        'The white-green edge is above green, but upside down (white faces you). Turn the top to move it over to the right side.',
+      { name:'Top layer, white on top', alg:'F2', why:[
+        'The white-green edge is at the top-front, over the green center, with white on top. Turn the front face twice to drop it into the bottom, white facing down.'] },
+      { name:'Top layer, white facing you', alg:"U' R' F R", why:[
+        'The white-green edge is at the top-front, over the green center, but white faces you. Turn the top to move it out of the way, over to the right side.',
         'Turn the right face so the edge comes down to the front-right, with green facing you.',
         'Turn the front face. The edge swings into the bottom next to the green center, white facing down.',
-        'Turn the right face back. That undoes the earlier right turn, so the white-orange edge you moved goes back to the bottom.'] },
+        'Turn the right face back. That undoes the earlier right turn, so the white-orange edge it moved goes back to the bottom.'] },
+      { name:'Stuck in the middle layer', alg:"R U R' F2", why:[
+        'The white-green edge is stuck in the middle layer at the front-right. Turn the right face to lift it to the top.',
+        'Turn the top to bring the edge to the front, over the green center.',
+        'Turn the right face back, so the bottom edge that R moved goes back to its spot.',
+        'White is on top now: turn the front face twice to drop it in.'] },
+      { name:'In the bottom, but flipped', alg:"F2 U' R' F R", why:[
+        'The white-green edge is in its spot but flipped: white faces you instead of down. Turn the front face twice to lift it to the top.',
+        'Now it is at the top-front with white facing you. Turn the top to move it out of the way, over to the right side.',
+        'Turn the right face so the edge comes down to the front-right, with green facing you.',
+        'Turn the front face. The edge swings into the bottom next to the green center, white facing down.',
+        'Turn the right face back, so the white-orange edge it moved goes back to the bottom.'] },
     ] },
 
   { title: '2 · White corners', body: `
