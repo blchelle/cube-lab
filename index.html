@@ -115,7 +115,6 @@
   <nav id="nav"></nav>
 </header>
 <aside>
-  <p class="sub">Click any algorithm to load it on the cube, then step through it.</p>
   <div id="lesson"></div>
 </aside>
 <main>
@@ -432,10 +431,15 @@ scene.add(cube);
 const boxGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 const boxMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
 const stickerGeo = new THREE.PlaneGeometry(0.84, 0.84);
+const glowGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0, 0.04);
+const glowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 const stickerMat = Object.fromEntries(Object.entries(COLORS).map(([f, c]) => [f, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })]));
 
+const glows = new THREE.Group();
+scene.add(glows);
 function build() {
   cube.clear();
+  glows.clear();
   for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
     const c = new THREE.Mesh(boxGeo, boxMat);
     c.position.set(x, y, z);
@@ -447,6 +451,13 @@ function build() {
       if (n[0]) s.rotation.y = Math.PI / 2;
       if (n[1]) s.rotation.x = Math.PI / 2;
       s.userData.f = f;
+      // invisible full-size face, so the glow outlines the piece's outside (never hidden in the gaps);
+      // kept outside the piece because the outline pass hides unselected parents
+      const g = new THREE.Mesh(glowGeo, glowMat);
+      g.matrixAutoUpdate = g.matrixWorldAutoUpdate = false;
+      g.userData.s = s;
+      s.userData.glow = g;
+      glows.add(g);
       c.add(s);
     }
     cube.add(c);
@@ -480,7 +491,8 @@ composer.addPass(outline);
 composer.addPass(new OutputPass());
 function paint(isOn) {
   const sel = cube.children.filter(isOn);
-  outline.selectedObjects = sel.length < cube.children.length ? sel : [];
+  outline.selectedObjects = sel.length < cube.children.length ? sel.flatMap(c => c.children.map(s => s.userData.glow)) : [];
+  for (const g of glows.children) g.visible = outline.selectedObjects.includes(g);
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -982,7 +994,12 @@ const ro = new ResizeObserver(() => {
   camera.updateProjectionMatrix();
 });
 ro.observe(view);
-renderer.setAnimationLoop(() => { controls.update(); composer.render(); });
+renderer.setAnimationLoop(() => {
+  controls.update();
+  cube.updateMatrixWorld();
+  for (const g of glows.children) g.matrixWorld.copy(g.userData.s.matrixWorld);
+  composer.render();
+});
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.clone().round().equals(c.userData.home));
 window.cubeTest = { load, play, watch, INSIGHTS, get hl() { return hl; }, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
