@@ -39,7 +39,11 @@
   h2::before { content:''; width:10px; height:10px; border-radius:3px; background:var(--accent); flex:none; box-shadow:0 0 0 3px rgba(255,213,0,.15); }
   #lesson > h2:first-child { margin-top:4px; }
   .sub { color:var(--muted); margin:0 0 14px; font-size:13px; }
-  nav { display:flex; flex-wrap:wrap; gap:6px; }
+  nav { display:flex; flex-wrap:wrap; gap:6px 18px; flex:1; }
+  .navGroup { display:flex; flex-direction:column; gap:3px; }
+  .navGroup > div { display:flex; flex-wrap:wrap; gap:6px; }
+  .navGroup.tools { margin-left:auto; padding-left:18px; border-left:1px solid var(--line); }
+  .navLabel { font:600 10px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); padding-left:8px; }
   nav button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:5px 8px 6px; font:500 12px var(--display); min-width:76px; background:transparent; border-color:transparent; color:var(--muted); }
   nav button:hover { background:var(--panel2); border-color:var(--line); color:var(--text); }
   nav button.on { background:var(--panel2); color:var(--text); border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,213,0,.12), 0 6px 18px rgba(0,0,0,.35); }
@@ -387,13 +391,13 @@ const LESSONS = [
       { name:'Four twisted corners', ...steps(...twist(2, 'right'), NEXT, ...twist(2, 'right'), NEXT, ...twist(4, 'front'), NEXT, ...twist(4, 'front', true), FINISH('U')) },
     ] },
 
-  { title: '8 · Practice', body: `
+  { title: 'Practice', tool: true, body: `
     <h2>Your turn</h2>
     <p>Hit <b>Scramble</b>, grab your real cube, and copy the scramble onto it. Then solve it step by step with the lessons. Use the move buttons here to try ideas before doing them on the real cube.</p>
     <p>Tip: drill each algorithm until your hands know it — say the letters out loud while you turn.</p>`,
     algs: [] },
 
-  { title: '9 · Solve my cube', solver: true, body: `
+  { title: 'Solve my cube', tool: true, solver: true, body: `
     <h2>Solve my cube</h2>
     <p>Enter your cube's colors and get a step-by-step solution using the beginner method you've learned.</p>
     <ul>
@@ -805,7 +809,7 @@ function watch(alg) {
 // --- lessons ---
 const nav = document.getElementById('nav'), lessonEl = document.getElementById('lesson');
 function show(k) {
-  [...nav.children].forEach((b, j) => b.classList.toggle('on', j === k));
+  nav.querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === k));
   const L = LESSONS[k];
   practiceSol = '';
   const ins = INSIGHTS[k];
@@ -814,7 +818,7 @@ function show(k) {
       + ins.watch.map(w => `<div class="alg watch"><b>${w.name}</b><code>${w.alg}</code></div>`).join('') : '')
     + (GOALS[k] ? `<h2>Practice</h2><p>${GOALS[k][0]}</p><div class="hl"><button data-practice>New practice setup</button><button data-solution>Show solution</button></div>
       <p class="sub">Every setup is new. Solve it with the move buttons, or copy it onto your real cube.</p>` : '')
-    + `<div class="lessonNav">${k ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}${k < LESSONS.length - 1 ? '<button data-go="1">Next lesson ›</button>' : ''}</div>`;
+    + (L.tool ? '' : `<div class="lessonNav">${k ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}<button data-go="1">${LESSONS[k + 1].tool ? 'Done! Go practice ›' : 'Next lesson ›'}</button></div>`);
   lessonEl.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { show(k + +el.dataset.go); lessonEl.parentElement.scrollTop = 0; });
   lessonEl.querySelector('[data-practice]')?.addEventListener('click', () => startPractice(k));
   lessonEl.querySelector('[data-solution]')?.addEventListener('click', () => practiceSol && load(practiceSol, [], practiceBg));
@@ -944,12 +948,14 @@ function iconImages() {
   return urls;
 }
 const icons = iconImages();
+const navGroup = (label, cls) => nav.appendChild(Object.assign(document.createElement('div'), { className: 'navGroup ' + cls, innerHTML: `<span class="navLabel">${label}</span><div></div>` })).lastChild;
+const lessonsNav = navGroup('Lessons', ''), toolsNav = navGroup('Tools', 'tools');
 LESSONS.forEach((L, k) => {
   const b = document.createElement('button');
-  b.innerHTML = `<img src="${icons[k]}" alt="">${L.title.split(' · ')[1]}`;
+  b.innerHTML = `<img src="${icons[k]}" alt="">${L.title.split(' · ').pop()}`;
   b.title = L.title;
   b.onclick = () => show(k);
-  nav.appendChild(b);
+  (L.tool ? toolsNav : lessonsNav).appendChild(b);
 });
 
 build();
