@@ -1027,10 +1027,16 @@ const ICONS = [
   ['above', SOLVED],
   ['above', after("R U F' L2 D B' R2 U' F L' D2 B U2 R'")],
   ['net'],
-  ['above', mask(p => size(p) === 1 || p[1] <= 0)],
-  ['above', mask((p, n) => size(p) === 1 || p[1] <= 0 || n[1] === 1)],
-  ['above', after(parse(LESSONS[12].algs[0].alg).reverse().map(invert).join(' '))],
+  ['above', pairIcon()],
+  ['above', after(parse(LESSONS[11].algs[0].alg).reverse().map(invert).join(' ')).map((c, i) => SLOTS[i].p[1] < 1 || c === 'U' ? c : null)],
+  ['above', after(parse(LESSONS[12].algs[4].alg).reverse().map(invert).join(' '))],
 ];
+// F2L: the front-right corner and edge joined as a pair above their empty slot; the rest of the top grayed out
+function pairIcon() {
+  const st = after("R U R' U'"), slot = p => p[0] === 1 && p[2] === 1 && p[1] < 1;
+  const pair = p => ['FR', 'DFR'].some(set => { const cs = SLOTS.flatMap((sl, i) => '' + sl.p === '' + p ? [st[i]] : []); return cs.length === set.length && [...set].every(c => cs.includes(c)); });
+  return st.map((c, i) => (SLOTS[i].p[1] < 1 && !slot(SLOTS[i].p)) || pair(SLOTS[i].p) ? c : null);
+}
 function iconImages() {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   r.setSize(104, 104);
