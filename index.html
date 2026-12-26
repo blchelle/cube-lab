@@ -452,7 +452,6 @@ function build() {
 }
 
 let hl = '';
-const hlBox = new THREE.MeshBasicMaterial({ color: 0xff2fd6 });
 const kind = h => Math.abs(h.x) + Math.abs(h.y) + Math.abs(h.z);
 const HL = {
   centers: h => kind(h) === 1,
@@ -466,10 +465,20 @@ function highlight(mode) {
   hl = mode;
   paint(c => !mode || HL[mode](c.userData.home));
 }
-// highlighted pieces get a glowing pink body instead of dimming everything else
-function paint(isOn) {
+// highlighted pieces pop out a little: along the turning axis for a layer, straight out for single pieces
+const LIFT = 0.2;
+function paint(isOn, dir = 'out') {
   const on = cube.children.map(isOn), some = on.includes(false);
-  cube.children.forEach((c, k) => c.material = some && on[k] ? hlBox : boxMat);
+  cube.children.forEach((c, k) => c.userData.lift = some && on[k] ? dir : null);
+}
+function animateLift() {
+  for (const c of cube.children) {
+    if (!c.userData.home) continue;
+    const base = c.position.clone().round(), l = c.userData.lift;
+    const target = !l ? new THREE.Vector3() : (l === 'out' ? base.clone() : l.clone()).multiplyScalar(LIFT);
+    c.userData.cur = (c.userData.cur || new THREE.Vector3()).lerp(target, 0.18);
+    c.position.copy(base).add(c.userData.cur);
+  }
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -493,7 +502,7 @@ function preview(move, why, part = '') {
     return;
   }
   const [axis, layer, dir] = MOVES[move[0]];
-  paint(c => layer === null || Math.round(c.position[axis]) === layer);
+  paint(c => layer === null || Math.round(c.position[axis]) === layer, new THREE.Vector3().setComponent('xyz'.indexOf(axis), layer ?? 0));
   arrow.visible = true;
   arrow.rotation.set(0, 0, 0);
   arrow.position.set(0, 0, 0);
@@ -969,9 +978,9 @@ const ro = new ResizeObserver(() => {
   camera.updateProjectionMatrix();
 });
 ro.observe(view);
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { animateLift(); controls.update(); renderer.render(scene, camera); });
 
-window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
+window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.clone().round().equals(c.userData.home));
 window.cubeTest = { load, play, watch, INSIGHTS, get hl() { return hl; }, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
 </script>
 </body>
