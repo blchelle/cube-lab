@@ -178,15 +178,36 @@ const LESSONS = [
 
   { title: '3 · Middle layer', body: `
     <h2>Goal: first two layers done</h2>
-    <ul>
-      <li>Find an edge in the top layer with <b>no yellow</b>.</li>
-      <li>Turn <code>U</code> until its front color matches the front center (it makes an upside-down T).</li>
-      <li>Look at its top color: does it belong on the right or the left? Use that algorithm.</li>
-      <li>Edge stuck in the middle layer the wrong way? Do either algorithm into that slot to pop it out, then insert it properly.</li>
-    </ul>`,
+    <p>The four edges in the middle layer go between their matching side centers. These edges have no yellow on them.</p>
+
+    <h2>For an edge in the top layer (no yellow on it)</h2>
+    <ol>
+      <li><b>Line it up.</b> Look at the edge's color facing the side (not the one on top). Turn <code>U</code> until that color sits over the matching center, making an upside-down T.</li>
+      <li><b>Turn the cube to face it.</b> Press <code>y</code> until that center is in front. The edge is now at the top-front.</li>
+      <li><b>Look at the edge's top color.</b> It matches either the right or the left center. That's where the edge goes:
+        <ul>
+          <li>Right center: <code>U R U' R' U' F' U F</code></li>
+          <li>Left center: <code>U' L' U L U F U' F'</code></li>
+        </ul>
+      </li>
+    </ol>
+
+    <h2>When every top-layer edge has yellow</h2>
+    <p>If the middle layer isn't finished but you can't find a top-layer edge without yellow, the edges you need are <b>stuck in the middle layer</b>, either in the wrong slot or in the right slot but flipped. Pop one out:</p>
+    <ol>
+      <li><b>Find a wrong middle edge:</b> its colors don't match the centers on both sides of it.</li>
+      <li><b>Press <code>y</code> until it's at the front-right.</b></li>
+      <li><b>Do the right algorithm once:</b> <code>U R U' R' U' F' U F</code>. This swaps it with a yellow edge from the top. The stuck edge is now in the top layer.</li>
+      <li><b>Insert it normally</b> using the steps above.</li>
+    </ol>
+    <p>Click a case below to watch it.</p>`,
     algs: [
       { name:'Goes to the right', alg:"U R U' R' U' F' U F" },
       { name:'Goes to the left', alg:"U' L' U L U F U' F'" },
+      { name:'Stuck in its slot, flipped', alg:"U R U' R' U' F' U F U2 U R U' R' U' F' U F", why:[
+        ...Array(8).fill('Do the right algorithm to kick the stuck green-orange edge out of its slot and up into the top layer.'),
+        'The edge is now in the top layer. Turn the top so its front color (green) sits over the green center, making an upside-down T.',
+        ...Array(8).fill('Its top color (orange) matches the right center, so insert it with the right algorithm.')] },
     ] },
 
   { title: '4 · Yellow cross', body: `
