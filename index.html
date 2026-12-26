@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cube Lab — learn to solve the 3×3 cube</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa3b2; --accent:#ffd500; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:minmax(320px,440px) 1fr; height:100vh; }
+  aside { border-right:1px solid var(--line); overflow-y:auto; padding:20px 24px; background:var(--panel); }
+  main { display:flex; flex-direction:column; min-width:0; }
+  #view { flex:1; min-height:320px; position:relative; }
+  #view canvas { display:block; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:18px; margin:18px 0 8px; }
+  .sub { color:var(--muted); margin:0 0 14px; font-size:13px; }
+  nav { display:flex; flex-wrap:wrap; gap:6px; }
+  button { font:inherit; color:var(--text); background:#232834; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; }
+  button:hover { border-color:#4a5263; }
+  button.on { background:var(--accent); color:#111; border-color:var(--accent); }
+  .alg { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:10px 0; cursor:pointer; }
+  .alg:hover { border-color:var(--accent); }
+  .alg b { display:block; font-size:13px; color:var(--muted); font-weight:500; }
+  code, .tokens { font-family:ui-monospace, Menlo, monospace; }
+  .bar { border-top:1px solid var(--line); padding:12px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--panel); }
+  .tokens { display:flex; flex-wrap:wrap; gap:4px; flex:1 1 100%; min-height:30px; font-size:17px; }
+  .tokens span { padding:2px 7px; border-radius:6px; background:#232834; }
+  .tokens span.done { color:var(--muted); background:none; }
+  .tokens span.cur { background:var(--accent); color:#111; }
+  .pad { display:grid; grid-template-columns:repeat(6, 44px); gap:4px; }
+  .pad button { padding:5px 0; font-family:ui-monospace, Menlo, monospace; }
+  .grow { flex:1; }
+  label { color:var(--muted); font-size:13px; display:flex; gap:6px; align-items:center; }
+  .hint { position:absolute; left:12px; bottom:10px; color:var(--muted); font-size:12px; pointer-events:none; }
+  ul { padding-left:20px; }
+  @media (max-width: 800px) { body { grid-template-columns:1fr; grid-template-rows:auto 1fr; height:auto; } main { height:85vh; } aside { border-right:0; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<aside>
+  <h1>Cube Lab</h1>
+  <p class="sub">Learn the beginner layer-by-layer method. Click any algorithm to load it on the cube, then step through it.</p>
+  <nav id="nav"></nav>
+  <div id="lesson"></div>
+</aside>
+<main>
+  <div id="view"><div class="hint">Drag to look around · keys U D L R F B (Shift = counter-clockwise)</div></div>
+  <div class="bar">
+    <div class="tokens" id="tokens"><span class="done">Pick an algorithm on the left, or use the move buttons.</span></div>
+    <button id="prev">‹ Back</button>
+    <button id="next">Step ›</button>
+    <button id="play">▶ Play</button>
+    <button id="replay">↺ Replay</button>
+    <label>Speed <input id="speed" type="range" min="80" max="900" value="400" style="direction:rtl"></label>
+    <span class="grow"></span>
+    <button id="scramble">Scramble</button>
+    <button id="reset">Reset cube</button>
+    <button id="resetView">Reset view</button>
+  </div>
+  <div class="bar"><div class="pad" id="pad"></div></div>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const COLORS = { U:0xffd500, D:0xffffff, F:0x009b48, B:0x0046ad, R:0xff5800, L:0xb71234 };
+const FACES = { R:[1,0,0], L:[-1,0,0], U:[0,1,0], D:[0,-1,0], F:[0,0,1], B:[0,0,-1] };
+// [axis, layer (null = whole cube), clockwise direction when looking at that face]
+const MOVES = { R:['x',1,-1], L:['x',-1,1], U:['y',1,-1], D:['y',-1,1], F:['z',1,-1], B:['z',-1,1], y:['y',null,-1] };
+
+const LESSONS = [
+  { title: '0 · Basics', body: `
+    <h2>How the cube works</h2>
+    <ul>
+      <li><b>Centers</b> never move relative to each other. The center tells you what color that face will be.</li>
+      <li><b>Edges</b> have 2 stickers, <b>corners</b> have 3. You solve pieces, not stickers.</li>
+      <li>We hold the cube with <b>yellow on top</b> and <b>green in front</b> (orange is on the right).</li>
+    </ul>
+    <h2>Move notation</h2>
+    <p>Each letter turns one face <b>clockwise, as if you were looking straight at that face</b>:</p>
+    <p><code>R</code> right · <code>L</code> left · <code>U</code> up · <code>D</code> down · <code>F</code> front · <code>B</code> back</p>
+    <p><code>R'</code> (R prime) is counter-clockwise. <code>R2</code> is a half turn. <code>y</code> turns the whole cube like U.</p>
+    <p>Try the move buttons below the cube. Then try this classic — do it 6 times and the cube comes back to solved:</p>`,
+    algs: [{ name:'The “sexy move” — used everywhere', alg:"R U R' U'", setup:'' }] },
+
+  { title: '1 · White cross', body: `
+    <h2>Goal: a white plus on the bottom</h2>
+    <p>Make a white cross around the white center (bottom), where each edge's other color matches the side center.</p>
+    <ul>
+      <li>Find a white edge in the top layer.</li>
+      <li>Turn <code>U</code> until its side color sits above the matching center.</li>
+      <li>If white faces up: turn that face twice (<code>F2</code>).</li>
+      <li>If white faces out: use the second algorithm.</li>
+      <li>Edges stuck in the middle or bottom: turn that face once to bring them to the top first.</li>
+    </ul>
+    <p>The cross is mostly intuitive — play with it until it clicks.</p>`,
+    algs: [
+      { name:'White facing up', alg:'F2' },
+      { name:'White facing out (flipped)', alg:"U' R' F R" },
+    ] },
+
+  { title: '2 · White corners', body: `
+    <h2>Goal: finish the white layer</h2>
+    <ul>
+      <li>Find a white corner in the top layer.</li>
+      <li>Turn <code>U</code> until it sits directly <b>above</b> the slot where it belongs (front-right, between its two colors).</li>
+      <li>Repeat <code>R U R' U'</code> until the corner drops in correctly — 1, 3, or 5 times depending on which way white faces.</li>
+      <li>Corner stuck in the bottom in the wrong spot? Hold it front-right and do <code>R U R' U'</code> once to pop it up.</li>
+    </ul>`,
+    algs: [
+      { name:'White facing right — 1×', alg:"R U R' U'" },
+      { name:'White facing up — 3×', alg:"R U R' U' R U R' U' R U R' U'" },
+      { name:'White facing front — 5×', alg:"R U R' U' R U R' U' R U R' U' R U R' U' R U R' U'" },
+    ] },
+
+  { title: '3 · Middle layer', body: `
+    <h2>Goal: first two layers done</h2>
+    <ul>
+      <li>Find an edge in the top layer with <b>no yellow</b>.</li>
+      <li>Turn <code>U</code> until its front color matches the front center (it makes an upside-down T).</li>
+      <li>Look at its top color: does it belong on the right or the left? Use that algorithm.</li>
+      <li>Edge stuck in the middle layer the wrong way? Do either algorithm into that slot to pop it out, then insert it properly.</li>
+    </ul>`,
+    algs: [
+      { name:'Goes to the right', alg:"U R U' R' U' F' U F" },
+      { name:'Goes to the left', alg:"U' L' U L U F U' F'" },
+    ] },
+
+  { title: '4 · Yellow cross', body: `
+    <h2>Goal: a yellow plus on top</h2>
+    <p>Ignore the corners. Look only at yellow edges on top:</p>
+    <ul>
+      <li><b>Line</b>: hold it horizontal (left-right) and do <code>F R U R' U' F'</code>.</li>
+      <li><b>L shape</b>: hold it in the back-left and do <code>F U R U' R' F'</code>.</li>
+      <li><b>Just a dot</b>: do the line algorithm once — you'll get an L. Continue from there.</li>
+    </ul>`,
+    algs: [
+      { name:'Line', alg:"F R U R' U' F'" },
+      { name:'L shape (back-left)', alg:"F U R U' R' F'" },
+    ] },
+
+  { title: '5 · Yellow edges', body: `
+    <h2>Goal: yellow edges match their sides</h2>
+    <ul>
+      <li>Turn <code>U</code> until at least two edges match their side centers.</li>
+      <li>If two <b>neighboring</b> edges match, hold them at the back and right, then do the algorithm.</li>
+      <li>If two <b>opposite</b> edges match, do the algorithm once from anywhere, then try again.</li>
+    </ul>`,
+    algs: [{ name:'Swap front & left edges', alg:"R U R' U R U2 R' U" }] },
+
+  { title: '6 · Place corners', body: `
+    <h2>Goal: corners in the right spots (maybe twisted)</h2>
+    <ul>
+      <li>A corner is in the right spot if it has the right three colors, even if twisted.</li>
+      <li>Find one that's correct and hold it at <b>front-right</b>. Do the algorithm until all four are in place (1–2 times).</li>
+      <li>None correct? Do the algorithm once from anywhere and look again.</li>
+    </ul>`,
+    algs: [{ name:'Cycle the other three corners', alg:"U R U' L' U R' U' L" }] },
+
+  { title: '7 · Twist corners', body: `
+    <h2>Goal: solved!</h2>
+    <ul>
+      <li>Hold the cube with an unsolved corner at <b>front-right-top</b>.</li>
+      <li>Repeat <code>R' D' R D</code> until that corner's yellow faces up (2 or 4 times).</li>
+      <li><b>The bottom will look wrecked. Don't panic</b> and don't rotate the cube.</li>
+      <li>Turn only <code>U</code> to bring the next unsolved corner to front-right, and repeat.</li>
+      <li>When all corners are done, the bottom fixes itself. Turn <code>U</code> to finish.</li>
+    </ul>`,
+    algs: [{ name:'Two twisted corners', alg:"R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U'" }] },
+
+  { title: '8 · Practice', body: `
+    <h2>Your turn</h2>
+    <p>Hit <b>Scramble</b>, grab your real cube, and copy the scramble onto it. Then solve it step by step with the lessons. Use the move buttons here to try ideas before doing them on the real cube.</p>
+    <p>Tip: drill each algorithm until your hands know it — say the letters out loud while you turn.</p>`,
+    algs: [] },
+];
+
+// --- scene ---
+const view = document.getElementById('view');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1115);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+view.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+const resetView = () => { camera.position.set(4.2, 4, 6.5); controls.target.set(0, 0, 0); controls.update(); };
+resetView();
+
+const cube = new THREE.Group();
+scene.add(cube);
+const boxGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+const boxMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const stickerGeo = new THREE.PlaneGeometry(0.84, 0.84);
+const stickerMat = Object.fromEntries(Object.entries(COLORS).map(([f, c]) => [f, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })]));
+
+function build() {
+  cube.clear();
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    const c = new THREE.Mesh(boxGeo, boxMat);
+    c.position.set(x, y, z);
+    c.userData.home = c.position.clone();
+    for (const [f, n] of Object.entries(FACES)) {
+      if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
+      const s = new THREE.Mesh(stickerGeo, stickerMat[f]);
+      s.position.set(n[0] * 0.481, n[1] * 0.481, n[2] * 0.481);
+      if (n[0]) s.rotation.y = Math.PI / 2;
+      if (n[1]) s.rotation.x = Math.PI / 2;
+      c.add(s);
+    }
+    cube.add(c);
+  }
+}
+
+const snap = new THREE.Matrix4();
+function turn(move, ms) {
+  const [axis, layer, dir] = MOVES[move[0]];
+  const angle = dir * Math.PI / 2 * (move[1] === "'" ? -1 : move[1] === '2' ? 2 : 1);
+  const pivot = new THREE.Group();
+  for (const c of [...cube.children]) if (layer === null || Math.round(c.position[axis]) === layer) pivot.attach(c);
+  cube.add(pivot);
+  return new Promise(done => {
+    const t0 = performance.now();
+    const step = now => {
+      const t = ms ? Math.min(1, (now - t0) / ms) : 1;
+      pivot.rotation[axis] = angle * (0.5 - 0.5 * Math.cos(Math.PI * t));
+      if (t < 1) return requestAnimationFrame(step);
+      for (const c of [...pivot.children]) {
+        cube.attach(c);
+        c.position.round();
+        snap.makeRotationFromQuaternion(c.quaternion);
+        snap.elements.forEach((v, i) => snap.elements[i] = Math.round(v));
+        c.quaternion.setFromRotationMatrix(snap);
+      }
+      cube.remove(pivot);
+      done();
+    };
+    ms ? requestAnimationFrame(step) : step();
+  });
+}
+
+const invert = m => m[1] === '2' ? m : m[1] === "'" ? m[0] : m[0] + "'";
+const parse = alg => alg.split(/\s+/).filter(Boolean);
+
+// --- player: every action goes through one queue so clicks never overlap animations ---
+let queue = Promise.resolve();
+const enqueue = fn => queue = queue.then(fn);
+const speed = () => +document.getElementById('speed').value;
+let tokens = [], i = 0, current = null;
+
+function renderTokens() {
+  document.getElementById('tokens').innerHTML = tokens.length
+    ? tokens.map((t, k) => `<span class="${k < i ? 'done' : k === i ? 'cur' : ''}">${t}</span>`).join('')
+    : '<span class="done">Free play.</span>';
+}
+
+function load(alg) {
+  current = alg;
+  enqueue(async () => {
+    build();
+    tokens = parse(alg);
+    for (const t of [...tokens].reverse()) await turn(invert(t), 0);
+    i = 0;
+    renderTokens();
+  });
+}
+const next = () => enqueue(async () => { if (i >= tokens.length) return; await turn(tokens[i], speed()); i++; renderTokens(); });
+const prev = () => enqueue(async () => { if (i === 0) return; i--; await turn(invert(tokens[i]), speed()); renderTokens(); });
+const play = () => enqueue(async () => { while (i < tokens.length) { await turn(tokens[i], speed()); i++; renderTokens(); } });
+const free = m => enqueue(async () => { tokens = []; renderTokens(); await turn(m, speed()); });
+
+document.getElementById('next').onclick = next;
+document.getElementById('prev').onclick = prev;
+document.getElementById('play').onclick = play;
+document.getElementById('replay').onclick = () => current && load(current);
+document.getElementById('reset').onclick = () => enqueue(() => { build(); tokens = []; renderTokens(); });
+document.getElementById('resetView').onclick = resetView;
+document.getElementById('scramble').onclick = () => enqueue(async () => {
+  const faces = 'UDLRFB', mods = ['', "'", '2'], s = [];
+  while (s.length < 20) {
+    const f = faces[Math.floor(Math.random() * 6)];
+    if (s.length && s[s.length - 1][0] === f) continue;
+    s.push(f + mods[Math.floor(Math.random() * 3)]);
+  }
+  build();
+  for (const m of s) await turn(m, 0);
+  tokens = s; i = s.length; current = null;
+  document.getElementById('tokens').innerHTML = '<span class="done">Scramble (from solved, yellow up / green front):</span>' + s.map(m => `<span>${m}</span>`).join('');
+});
+
+const pad = document.getElementById('pad');
+for (const suffix of ['', "'"]) for (const f of [...'UDLRFB']) {
+  const b = document.createElement('button');
+  b.textContent = f + suffix;
+  b.onclick = () => free(f + suffix);
+  pad.appendChild(b);
+}
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
+  const f = e.key.toUpperCase();
+  if ('UDLRFB'.includes(f) && f.length === 1) free(f + (e.shiftKey ? "'" : ''));
+  if (e.key === 'ArrowRight') next();
+  if (e.key === 'ArrowLeft') prev();
+});
+
+// --- lessons ---
+const nav = document.getElementById('nav'), lessonEl = document.getElementById('lesson');
+function show(k) {
+  [...nav.children].forEach((b, j) => b.classList.toggle('on', j === k));
+  const L = LESSONS[k];
+  lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg" data-alg="${a.alg}"><b>${a.name}</b><code>${a.alg}</code></div>`).join('');
+  lessonEl.querySelectorAll('.alg').forEach(el => el.onclick = () => load(el.dataset.alg));
+  if (L.algs[0]) load(L.algs[0].alg);
+  location.hash = k;
+}
+LESSONS.forEach((L, k) => {
+  const b = document.createElement('button');
+  b.textContent = L.title;
+  b.onclick = () => show(k);
+  nav.appendChild(b);
+});
+
+build();
+show(Math.min(+location.hash.slice(1) || 0, LESSONS.length - 1));
+
+const ro = new ResizeObserver(() => {
+  renderer.setSize(view.clientWidth, view.clientHeight);
+  camera.aspect = view.clientWidth / view.clientHeight;
+  camera.updateProjectionMatrix();
+});
+ro.observe(view);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
+window.cubeTest = { load, play, get queue() { return queue; }, LESSONS };
+</script>
+</body>
+</html>
