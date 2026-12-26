@@ -258,13 +258,37 @@ const LESSONS = [
     algs: [{ name:'Swap front & left edges', alg:"R U R' U R U2 R' U" }] },
 
   { title: '6 · Place corners', body: `
-    <h2>Goal: corners in the right spots (maybe twisted)</h2>
+    <h2>Goal: every yellow corner in its right spot</h2>
+    <p>A corner is in its <b>right spot</b> when its three colors match the three centers around it: yellow on top plus the two side centers. It can still be <b>twisted</b> (yellow not facing up). That's fine: lesson 7 fixes twisting.</p>
+
+    <h2>1. Count the corners already in their right spot</h2>
+    <p>Check all four top corners. You'll always find <b>exactly one</b>, <b>none</b>, or <b>all four</b>. Two or three can't happen.</p>
+
+    <h2>2. Follow your case</h2>
+    <p>The algorithm is <code>U R U' L' U R' U' L</code>. It keeps the <b>front-right corner</b> where it is and cycles the other three around.</p>
     <ul>
-      <li>A corner is in the right spot if it has the right three colors, even if twisted.</li>
-      <li>Find one that's correct and hold it at <b>front-right</b>. Do the algorithm until all four are in place (1–2 times).</li>
-      <li>None correct? Do the algorithm once from anywhere and look again.</li>
-    </ul>`,
-    algs: [{ name:'Cycle the other three corners', alg:"U R U' L' U R' U' L" }] },
+      <li><b>All four:</b> done! Go to lesson 7.</li>
+      <li><b>Exactly one:</b> press <code>y</code> until that corner is at the front-right. Do the algorithm, then check again:
+        <ul>
+          <li>All four in place: done. <b>Once</b> was enough.</li>
+          <li>Still only one: the other three went around the wrong way. <b>Without turning the cube</b>, do the algorithm a <b>second time</b>. That always finishes it.</li>
+        </ul>
+      </li>
+      <li><b>None:</b> do the algorithm once, from any angle. Now exactly one corner will be in its spot, so follow "Exactly one".</li>
+    </ul>
+    <p>So it takes 1 or 2 times, or up to 3 if you started with none.</p>
+    <p>Click a case below to watch it.</p>`,
+    algs: [
+      { name:'One in place, once is enough', alg:"U R U' L' U R' U' L", why: Array(8).fill('The front-right corner is already in its spot. One pass of the algorithm cycles the other three into place.') },
+      { name:'One in place, needs it twice', alg:"U R U' L' U R' U' L U R U' L' U R' U' L", why: [
+        ...Array(8).fill('The front-right corner is in its spot. First pass: the other three move one step around.'),
+        ...Array(8).fill('Still only one in its spot, so do it again without turning the cube. The second pass finishes them.')] },
+      { name:'None in place', alg:"U R U' L' U R' U' L y U R U' L' U R' U' L y'", why: [
+        ...Array(8).fill('No corner is in its spot. Do the algorithm once from any angle.'),
+        'Now the back-right corner is in its spot. Turn the whole cube so it is at the front-right.',
+        ...Array(8).fill('One pass with the correct corner at the front-right cycles the other three into place.'),
+        'Turn the whole cube back so green faces you again.'] },
+    ] },
 
   { title: '7 · Twist corners', body: `
     <h2>Goal: solved!</h2>
