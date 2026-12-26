@@ -376,7 +376,10 @@ function showStep() {
   preview(null);
   caption.innerHTML = tokens.length ? '<b>Done!</b> That case is solved. Hit Replay to watch it again.' : '';
 }
+// any new action stops a running Play instead of waiting behind it in the queue
+let runId = 0;
 function load(alg, why = []) {
+  runId++;
   current = [alg, why];
   practiceK = null;
   enqueue(async () => {
@@ -403,17 +406,19 @@ const prev = () => enqueue(async () => {
   showStep();
 });
 const play = () => enqueue(async () => {
+  const id = runId;
   while (i < tokens.length) {
-    await wait(Math.max(600, speed() * 3));
+    for (let t = 0; t < Math.max(600, speed() * 3) && id === runId; t += 50) await wait(50);
+    if (id !== runId) return;
     await stepForward();
   }
 });
-const free = m => enqueue(async () => {
+const free = m => (runId++, enqueue(async () => {
   tokens = [];
   showStep();
   await turn(m, speed());
   checkPractice();
-});
+}));
 
 // --- goals: checked relative to the front center, so whole-cube y turns don't matter ---
 const Y = new THREE.Vector3(0, 1, 0), I = new THREE.Quaternion();
@@ -476,6 +481,7 @@ function invert8() {
 
 let practiceK = null, practiceSol = '', practiceMoves = 0;
 function startPractice(k) {
+  runId++;
   enqueue(async () => {
     for (let tries = 0; tries < 50; tries++) {
       practiceSol = practiceSolution(k);
@@ -503,9 +509,9 @@ document.getElementById('next').onclick = next;
 document.getElementById('prev').onclick = prev;
 document.getElementById('play').onclick = play;
 document.getElementById('replay').onclick = () => current && load(...current);
-document.getElementById('reset').onclick = () => enqueue(() => { build(); tokens = []; practiceK = null; showStep(); });
+document.getElementById('reset').onclick = () => ++runId && enqueue(() => { build(); tokens = []; practiceK = null; showStep(); });
 document.getElementById('resetView').onclick = resetView;
-document.getElementById('scramble').onclick = () => enqueue(async () => {
+document.getElementById('scramble').onclick = () => ++runId && enqueue(async () => {
   const faces = 'UDLRFB', mods = ['', "'", '2'], s = [];
   while (s.length < 20) {
     const f = faces[Math.floor(Math.random() * 6)];
@@ -581,7 +587,11 @@ function renderSolver() {
     let from = 0;
     out.innerHTML = `<p>Solved in ${all.length} moves. The 3D cube now shows your cube, so check it matches. Click a step to jump to it, then use Step or Play.</p>`
       + steps.map(st => `<div class="alg" data-from="${from}"><b>${st.title} · ${st.moves.length ? (from += st.moves.length, st.moves.length + ' moves') : 'already done'}</b><code>${st.moves.join(' ')}</code></div>`).join('');
-    const loadFrom = k => load(all.slice(k).map(r => r[0]).join(' '), all.slice(k).map(r => r[1]));
+    const full = [all.map(r => r[0]).join(' '), all.map(r => r[1])];
+    const loadFrom = k => {
+      load(all.slice(k).map(r => r[0]).join(' '), all.slice(k).map(r => r[1]));
+      current = full;
+    };
     out.querySelectorAll('[data-from]').forEach(d => d.onclick = () => loadFrom(+d.dataset.from));
     loadFrom(0);
   };
