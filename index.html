@@ -450,6 +450,7 @@ function build() {
 }
 
 let hl = '';
+const dimBox = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.08 });
 const kind = h => Math.abs(h.x) + Math.abs(h.y) + Math.abs(h.z);
 const HL = {
   centers: h => kind(h) === 1,
@@ -461,58 +462,18 @@ const HL = {
 // only call when no turn is in flight (pivot groups have no home)
 function highlight(mode) {
   hl = mode;
-  paint(c => !mode || HL[mode](c.userData.home));
+  paint(c => !mode || HL[mode](c.userData.home), 0.12);
 }
-// highlighted pieces get soft glowing strips along their outline, drawn on the cube's surface
-// so they show exactly when that part of the piece is visible
-const GLOW_W = 0.24;
-const glowTex = (() => {
-  const c = Object.assign(document.createElement('canvas'), { width: 1, height: 64 }), g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 64);
-  [[0, 0], [0.3, 0.25], [0.46, 0.8], [0.5, 1], [0.54, 0.8], [0.7, 0.25], [1, 0]].forEach(([t, a]) => gr.addColorStop(t, `rgba(255,255,255,${a})`));
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 1, 64);
-  return new THREE.CanvasTexture(c);
-})();
-const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-const glowGeo = new THREE.PlaneGeometry(1, GLOW_W);
-const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => new THREE.Vector3(x, y, 0));
-const key = v => '' + v.toArray().map(Math.round);
-function outlineGlow(sel) {
-  for (const c of cube.children) if (c.userData.home) for (const s of c.children) s.clear();
-  const on = new Set(sel.map(c => key(c.position)));
-  const q = new THREE.Quaternion();
-  for (const c of sel) for (const s of c.children) {
-    s.getWorldQuaternion(q);
-    for (const d of SIDES) {
-      const n = c.position.clone().round().add(d.clone().applyQuaternion(q).round());
-      if (on.has(key(n))) continue;
-      // at the cube's edge keep the strip on this face instead of hanging off it
-      const r = Math.max(...n.toArray().map(Math.abs)) > 1 ? 0.5 - GLOW_W / 2 : 0.5;
-      const g = new THREE.Mesh(glowGeo, glowMat);
-      g.position.set(d.x * r, d.y * r, 0.03);
-      if (d.x) g.rotation.z = Math.PI / 2;
-      g.renderOrder = 5;
-      s.add(g);
+function paint(isOn, dim) {
+  for (const c of cube.children) {
+    const on = isOn(c);
+    c.material = on ? boxMat : dimBox;
+    for (const s of c.children) {
+      s.material.transparent = !on;
+      s.material.opacity = on ? 1 : dim;
+      s.material.needsUpdate = true;
     }
   }
-}
-
-// highlighted pieces also pop out a little: along the turning axis for a layer, straight out for single pieces
-const LIFT = 0.07;
-function animateLift() {
-  for (const c of cube.children) {
-    if (!c.userData.home) continue;
-    const base = c.position.clone().round(), l = c.userData.lift;
-    const target = !l ? new THREE.Vector3() : (l === 'out' ? base.clone() : l.clone()).multiplyScalar(LIFT);
-    c.userData.cur = (c.userData.cur || new THREE.Vector3()).lerp(target, 0.18);
-    c.position.copy(base).add(c.userData.cur);
-  }
-}
-function paint(isOn, dir = 'out') {
-  const sel = cube.children.filter(isOn), some = sel.length < cube.children.length;
-  for (const c of cube.children) c.userData.lift = some && sel.includes(c) ? dir : null;
-  outlineGlow(some ? sel : []);
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -536,7 +497,7 @@ function preview(move, why, part = '') {
     return;
   }
   const [axis, layer, dir] = MOVES[move[0]];
-  paint(c => layer === null || Math.round(c.position[axis]) === layer, new THREE.Vector3().setComponent('xyz'.indexOf(axis), layer ?? 0));
+  paint(c => layer === null || Math.round(c.position[axis]) === layer, 0.25);
   arrow.visible = true;
   arrow.rotation.set(0, 0, 0);
   arrow.position.set(0, 0, 0);
@@ -1013,7 +974,6 @@ const ro = new ResizeObserver(() => {
 });
 ro.observe(view);
 renderer.setAnimationLoop(() => {
-  animateLift();
   controls.update();
   renderer.render(scene, camera);
 });
