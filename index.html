@@ -137,10 +137,6 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { solve, NET, NAMES, SLOTS, SOLVED, slotIndex, move as moveState } from './solver.js';
 
 const COLORS = { U:0xffd500, D:0xffffff, F:0x009b48, B:0x0046ad, R:0xff5800, L:0xb71234 };
@@ -430,15 +426,10 @@ scene.add(cube);
 const boxGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
 const boxMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
 const stickerGeo = new THREE.PlaneGeometry(0.84, 0.84);
-const glowGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0, 0.04);
-const glowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
 const stickerMat = Object.fromEntries(Object.entries(COLORS).map(([f, c]) => [f, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })]));
 
-const glows = new THREE.Group();
-scene.add(glows);
 function build() {
   cube.clear();
-  glows.clear();
   for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
     const c = new THREE.Mesh(boxGeo, boxMat);
     c.position.set(x, y, z);
@@ -450,13 +441,6 @@ function build() {
       if (n[0]) s.rotation.y = Math.PI / 2;
       if (n[1]) s.rotation.x = Math.PI / 2;
       s.userData.f = f;
-      // invisible full-size face, so the glow outlines the piece's outside (never hidden in the gaps);
-      // kept outside the piece because the outline pass hides unselected parents
-      const g = new THREE.Mesh(glowGeo, glowMat);
-      g.matrixAutoUpdate = g.matrixWorldAutoUpdate = false;
-      g.userData.s = s;
-      s.userData.glow = g;
-      glows.add(g);
       c.add(s);
     }
     cube.add(c);
@@ -479,15 +463,41 @@ function highlight(mode) {
   hl = mode;
   paint(c => !mode || HL[mode](c.userData.home));
 }
-// highlighted pieces get a soft white glow around their outline
-const composer = new EffectComposer(renderer);
-const outline = new OutlinePass(new THREE.Vector2(1, 1), scene, camera);
-Object.assign(outline, { edgeStrength: 5, edgeGlow: 0.8, edgeThickness: 2.5 });
-outline.visibleEdgeColor.set(0xffffff);
-outline.hiddenEdgeColor.set(0x000000);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(outline);
-composer.addPass(new OutputPass());
+// highlighted pieces get soft glowing strips along their outline, drawn on the cube's surface
+// so they show exactly when that part of the piece is visible
+const GLOW_W = 0.24;
+const glowTex = (() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 1, height: 64 }), g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 64);
+  [[0, 0], [0.3, 0.25], [0.46, 0.8], [0.5, 1], [0.54, 0.8], [0.7, 0.25], [1, 0]].forEach(([t, a]) => gr.addColorStop(t, `rgba(255,255,255,${a})`));
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 1, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+const glowGeo = new THREE.PlaneGeometry(1, GLOW_W);
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => new THREE.Vector3(x, y, 0));
+const key = v => '' + v.toArray().map(Math.round);
+function outlineGlow(sel) {
+  for (const c of cube.children) if (c.userData.home) for (const s of c.children) s.clear();
+  const on = new Set(sel.map(c => key(c.position)));
+  const q = new THREE.Quaternion();
+  for (const c of sel) for (const s of c.children) {
+    s.getWorldQuaternion(q);
+    for (const d of SIDES) {
+      const n = c.position.clone().round().add(d.clone().applyQuaternion(q).round());
+      if (on.has(key(n))) continue;
+      // at the cube's edge keep the strip on this face instead of hanging off it
+      const r = Math.max(...n.toArray().map(Math.abs)) > 1 ? 0.5 - GLOW_W / 2 : 0.5;
+      const g = new THREE.Mesh(glowGeo, glowMat);
+      g.position.set(d.x * r, d.y * r, 0.03);
+      if (d.x) g.rotation.z = Math.PI / 2;
+      g.renderOrder = 5;
+      s.add(g);
+    }
+  }
+}
+
 // highlighted pieces also pop out a little: along the turning axis for a layer, straight out for single pieces
 const LIFT = 0.07;
 function animateLift() {
@@ -502,8 +512,7 @@ function animateLift() {
 function paint(isOn, dir = 'out') {
   const sel = cube.children.filter(isOn), some = sel.length < cube.children.length;
   for (const c of cube.children) c.userData.lift = some && sel.includes(c) ? dir : null;
-  outline.selectedObjects = sel.length < cube.children.length ? sel.flatMap(c => c.children.map(s => s.userData.glow)) : [];
-  for (const g of glows.children) g.visible = outline.selectedObjects.includes(g);
+  outlineGlow(some ? sel : []);
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -999,8 +1008,6 @@ show(Math.min(parseInt(hashK) || 0, LESSONS.length - 1));
 
 const ro = new ResizeObserver(() => {
   renderer.setSize(view.clientWidth, view.clientHeight);
-  composer.setPixelRatio(devicePixelRatio);
-  composer.setSize(view.clientWidth, view.clientHeight);
   camera.aspect = view.clientWidth / view.clientHeight;
   camera.updateProjectionMatrix();
 });
@@ -1008,9 +1015,7 @@ ro.observe(view);
 renderer.setAnimationLoop(() => {
   animateLift();
   controls.update();
-  cube.updateMatrixWorld();
-  for (const g of glows.children) g.matrixWorld.copy(g.userData.s.matrixWorld);
-  composer.render();
+  renderer.render(scene, camera);
 });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.clone().round().equals(c.userData.home));
