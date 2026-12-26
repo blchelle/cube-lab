@@ -562,7 +562,7 @@ function show(k) {
   enqueue(() => highlight(''));
   if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why);
   if (L.solver) renderSolver();
-  location.hash = k;
+  if (!L.solver) location.hash = k;
 }
 // --- solve my cube ---
 // after Solve, the map follows the 3D cube; painting a square makes it your input again
@@ -571,6 +571,7 @@ function syncNet() {
   const net = document.querySelector('.net');
   if (!netLive || !net) return;
   netColors = readCube();
+  saveNet();
   net.querySelectorAll('[data-slot]').forEach(d => d.style.background = css(netColors[+d.dataset.slot]));
 }
 let netColors = SOLVED.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null), brush = 'D';
@@ -581,7 +582,10 @@ function setLive(on) {
   const note = document.getElementById('netNote');
   if (note) note.textContent = on ? 'Live: the map shows the cube as it is right now.' : '';
 }
+// the map lives in the URL (#9/ + one letter per square, - for blank) so a refresh or shared link keeps it
+const saveNet = () => history.replaceState(null, '', `#${LESSONS.findIndex(L => L.solver)}/${netColors.map(c => c || '-').join('')}`);
 function renderSolver() {
+  saveNet();
   const el = document.getElementById('solver');
   el.innerHTML = `<div class="palette">${Object.keys(NAMES).map(c => `<button data-c="${c}" title="${NAMES[c]}" aria-label="${NAMES[c]}" style="background:${css(c)}" class="${c === brush ? 'on' : ''}"></button>`).join('')}</div>
     <div class="net">${Object.entries(NET).map(([f, cells]) => cells.map((slot, k) => `<div data-slot="${slot}" style="grid-column:${NET_AT[f][0] + k % 3 + 1};grid-row:${NET_AT[f][1] + Math.floor(k / 3) + 1};background:${css(netColors[slot])}"${k === 4 ? ` class="center">${f}` : '>'}</div>`).join('')).join('')}</div>
@@ -592,6 +596,7 @@ function renderSolver() {
   el.querySelectorAll('[data-slot]:not(.center)').forEach(d => d.onclick = () => {
     netColors[+d.dataset.slot] = brush;
     setLive(false);
+    saveNet();
     d.style.background = css(brush);
   });
   el.querySelector('#clearNet').onclick = () => { netLive = false; netColors = netColors.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null); renderSolver(); };
@@ -635,7 +640,9 @@ LESSONS.forEach((L, k) => {
 });
 
 build();
-show(Math.min(+location.hash.slice(1) || 0, LESSONS.length - 1));
+const [hashK, saved] = location.hash.slice(1).split('/');
+if (/^[UDFBRL-]{54}$/.test(saved || '')) netColors = [...saved].map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? SOLVED[i] : c === '-' ? null : c);
+show(Math.min(parseInt(hashK) || 0, LESSONS.length - 1));
 
 const ro = new ResizeObserver(() => {
   renderer.setSize(view.clientWidth, view.clientHeight);
