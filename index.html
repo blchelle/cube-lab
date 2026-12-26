@@ -406,12 +406,14 @@ function showStep() {
 }
 // any new action stops a running Play instead of waiting behind it in the queue
 let runId = 0;
-function load(alg, why = []) {
+// bg: moves that set up the rest of the cube first, so a demo ends where that step really leaves you
+function load(alg, why = [], bg = []) {
   runId++;
-  current = [alg, why];
+  current = [alg, why, bg];
   practiceK = null;
   enqueue(async () => {
     build();
+    for (const t of bg) await turn(t, 0);
     tokens = parse(alg);
     whys = why;
     for (const t of [...tokens].reverse()) await turn(invert(t), 0);
@@ -513,12 +515,17 @@ function invert8() {
 }
 
 let practiceK = null, practiceSol = '', practiceMoves = 0;
+// a cube where lessons 1..k are done and later steps are scrambled: later lessons' algorithms never undo earlier steps
+const background = k => k ? Array.from({ length: 7 - k }, (_, j) => parse(practiceSolution(k + 1 + j))).flat() : [];
+let practiceBg = [];
 function startPractice(k) {
   runId++;
   enqueue(async () => {
     for (let tries = 0; tries < 50; tries++) {
       practiceSol = practiceSolution(k);
+      practiceBg = background(k);
       build();
+      for (const t of practiceBg) await turn(t, 0);
       for (const t of parse(practiceSol).reverse()) await turn(invert(t), 0);
       if (!goalMet(k)) break;
     }
@@ -587,11 +594,11 @@ function show(k) {
     + `<div class="lessonNav">${k ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}${k < LESSONS.length - 1 ? '<button data-go="1">Next lesson ›</button>' : ''}</div>`;
   lessonEl.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { show(k + +el.dataset.go); lessonEl.parentElement.scrollTop = 0; });
   lessonEl.querySelector('[data-practice]')?.addEventListener('click', () => startPractice(k));
-  lessonEl.querySelector('[data-solution]')?.addEventListener('click', () => practiceSol && load(practiceSol));
-  lessonEl.querySelectorAll('.alg').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why));
+  lessonEl.querySelector('[data-solution]')?.addEventListener('click', () => practiceSol && load(practiceSol, [], practiceBg));
+  lessonEl.querySelectorAll('.alg').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why, background(k)));
   lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
   enqueue(() => highlight(''));
-  if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why);
+  if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why, background(k));
   if (L.solver) renderSolver();
   if (!L.solver) location.hash = k;
 }
@@ -735,7 +742,7 @@ ro.observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
-window.cubeTest = { load, play, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
+window.cubeTest = { load, play, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
 </script>
 </body>
 </html>

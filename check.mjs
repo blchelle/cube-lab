@@ -6,11 +6,12 @@ await p.goto('http://localhost:8765/#2'); await p.waitForFunction(() => window.c
 await p.waitForTimeout(500);
 const res = await p.evaluate(async () => {
   const out = [];
-  for (const L of cubeTest.LESSONS) for (const a of L.algs) {
-    cubeTest.load(a.alg); await cubeTest.queue;
-    const scrambled = !cubeSolved();
+  // each demo starts with its step undone and ends with that step (and every earlier one) done
+  for (const [k, L] of cubeTest.LESSONS.entries()) for (const a of L.algs) {
+    cubeTest.load(a.alg, [], cubeTest.background(k)); await cubeTest.queue;
+    const before = k ? !cubeTest.goalMet(k) : !cubeSolved();
     for (const t of cubeTest.parse(a.alg)) await cubeTest.turn(t, 0);
-    out.push([a.name, scrambled || a.alg.length < 3, cubeSolved()]);
+    out.push([a.name, before, k ? cubeTest.goalMet(k) && (k === 7 || !cubeTest.goalMet(7)) : cubeSolved()]);
   }
   return out;
 });
