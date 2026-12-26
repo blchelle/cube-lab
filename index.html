@@ -19,6 +19,8 @@
   h2 { font-size:18px; margin:18px 0 8px; }
   .sub { color:var(--muted); margin:0 0 14px; font-size:13px; }
   nav { display:flex; flex-wrap:wrap; gap:6px; }
+  nav button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 8px 5px; font-size:12px; min-width:74px; }
+  nav img { width:52px; height:52px; }
   button { font:inherit; color:var(--text); background:#232834; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; }
   button:hover { border-color:#4a5263; }
   button.on { background:var(--accent); color:#111; border-color:var(--accent); }
@@ -87,7 +89,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { solve, NET, NAMES, SLOTS, SOLVED, slotIndex } from './solver.js';
+import { solve, NET, NAMES, SLOTS, SOLVED, slotIndex, move as moveState } from './solver.js';
 
 const COLORS = { U:0xffd500, D:0xffffff, F:0x009b48, B:0x0046ad, R:0xff5800, L:0xb71234 };
 const FACES = { R:[1,0,0], L:[-1,0,0], U:[0,1,0], D:[0,-1,0], F:[0,0,1], B:[0,0,-1] };
@@ -637,9 +639,59 @@ function readCube() {
   return out;
 }
 
+// tab pictures: the cube as it looks once that lesson's step is done; unsolved pieces are gray
+const size = p => Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]);
+const mask = keep => SOLVED.map((c, i) => keep(SLOTS[i].p, SLOTS[i].n) ? c : null);
+const after = alg => alg.split(' ').reduce(moveState, SOLVED);
+const ICONS = [
+  ['above', SOLVED],
+  ['below', mask(p => size(p) === 1 || (p[1] === -1 && size(p) === 2))],
+  ['below', mask(p => size(p) === 1 || p[1] === -1)],
+  ['above', mask(p => size(p) === 1 || p[1] <= 0)],
+  ['above', mask((p, n) => size(p) === 1 || p[1] <= 0 || (size(p) === 2 && n[1] === 1))],
+  ['above', mask(p => size(p) === 1 || p[1] <= 0 || size(p) === 2)],
+  ['above', after(parse(LESSONS[7].algs[0].alg).reverse().map(invert).join(' '))],
+  ['above', SOLVED],
+  ['above', after("R U F' L2 D B' R2 U' F L' D2 B U2 R'")],
+  ['net'],
+];
+function iconImages() {
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(104, 104);
+  const cam = new THREE.PerspectiveCamera(25, 1, 0.1, 100);
+  const gray = new THREE.MeshBasicMaterial({ color: 0x4a505c, side: THREE.DoubleSide });
+  const urls = ICONS.map(([view, colors]) => {
+    if (view === 'net') {
+      const cells = Object.entries(NET).flatMap(([f, slots]) => slots.map((sl, k) =>
+        `<rect x="${NET_AT[f][0] + k % 3}" y="${NET_AT[f][1] + Math.floor(k / 3)}" width=".86" height=".86" rx=".15" fill="${css(SOLVED[sl])}"/>`));
+      return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-.2 -1.7 12.2 12.2">${cells.join('')}</svg>`);
+    }
+    const scene = new THREE.Scene();
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      const box = new THREE.Mesh(boxGeo, boxMat);
+      box.position.set(x, y, z);
+      scene.add(box);
+    }
+    SLOTS.forEach(({ p, n }, i) => {
+      const st = new THREE.Mesh(stickerGeo, colors[i] ? stickerMat[colors[i]] : gray);
+      st.position.set(p[0] + n[0] * 0.481, p[1] + n[1] * 0.481, p[2] + n[2] * 0.481);
+      if (n[0]) st.rotation.y = Math.PI / 2;
+      if (n[1]) st.rotation.x = Math.PI / 2;
+      scene.add(st);
+    });
+    cam.position.set(4.2, view === 'below' ? -4 : 4, 6.5);
+    cam.lookAt(0, 0, 0);
+    r.render(scene, cam);
+    return r.domElement.toDataURL();
+  });
+  r.dispose();
+  return urls;
+}
+const icons = iconImages();
 LESSONS.forEach((L, k) => {
   const b = document.createElement('button');
-  b.textContent = L.title;
+  b.innerHTML = `<img src="${icons[k]}" alt="">${L.title.split(' · ')[1]}`;
+  b.title = L.title;
   b.onclick = () => show(k);
   nav.appendChild(b);
 });
