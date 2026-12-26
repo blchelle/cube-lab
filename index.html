@@ -263,6 +263,7 @@ function build() {
     cube.add(c);
   }
   highlight(hl);
+  syncNet();
 }
 
 let hl = '';
@@ -348,6 +349,7 @@ function turn(move, ms) {
         c.quaternion.setFromRotationMatrix(snap);
       }
       cube.remove(pivot);
+      syncNet();
       done();
     };
     ms ? requestAnimationFrame(step) : step();
@@ -563,26 +565,42 @@ function show(k) {
   location.hash = k;
 }
 // --- solve my cube ---
+// after Solve, the map follows the 3D cube; painting a square makes it your input again
+let netLive = false;
+function syncNet() {
+  const net = document.querySelector('.net');
+  if (!netLive || !net) return;
+  netColors = readCube();
+  net.querySelectorAll('[data-slot]').forEach(d => d.style.background = css(netColors[+d.dataset.slot]));
+}
 let netColors = SOLVED.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null), brush = 'D';
 const css = c => c ? '#' + COLORS[c].toString(16).padStart(6, '0') : '#3a404d';
 const NET_AT = { U: [3, 0], L: [0, 3], F: [3, 3], R: [6, 3], B: [9, 3], D: [3, 6] };
+function setLive(on) {
+  netLive = on;
+  const note = document.getElementById('netNote');
+  if (note) note.textContent = on ? 'Live: the map shows the cube as it is right now.' : '';
+}
 function renderSolver() {
   const el = document.getElementById('solver');
   el.innerHTML = `<div class="palette">${Object.keys(NAMES).map(c => `<button data-c="${c}" title="${NAMES[c]}" aria-label="${NAMES[c]}" style="background:${css(c)}" class="${c === brush ? 'on' : ''}"></button>`).join('')}</div>
     <div class="net">${Object.entries(NET).map(([f, cells]) => cells.map((slot, k) => `<div data-slot="${slot}" style="grid-column:${NET_AT[f][0] + k % 3 + 1};grid-row:${NET_AT[f][1] + Math.floor(k / 3) + 1};background:${css(netColors[slot])}"${k === 4 ? ` class="center">${f}` : '>'}</div>`).join('')).join('')}</div>
+    <p class="sub" id="netNote">${netLive ? 'Live: the map shows the cube as it is right now.' : ''}</p>
     <div class="hl"><button id="solveBtn" class="on">Solve it</button><button id="fromCube">Copy from 3D cube</button><button id="clearNet">Clear</button></div>
     <div id="solveOut"></div>`;
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { brush = b.dataset.c; renderSolver(); });
   el.querySelectorAll('[data-slot]:not(.center)').forEach(d => d.onclick = () => {
     netColors[+d.dataset.slot] = brush;
+    setLive(false);
     d.style.background = css(brush);
   });
-  el.querySelector('#clearNet').onclick = () => { netColors = netColors.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null); renderSolver(); };
+  el.querySelector('#clearNet').onclick = () => { netLive = false; netColors = netColors.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null); renderSolver(); };
   el.querySelector('#fromCube').onclick = () => enqueue(() => { netColors = readCube(); renderSolver(); });
   el.querySelector('#solveBtn').onclick = () => {
     const out = el.querySelector('#solveOut');
     let steps;
     try { steps = solve(netColors); } catch (e) { out.innerHTML = `<p class="err">${e.message}</p>`; return; }
+    setLive(true);
     const all = steps.flatMap(st => st.moves.map((m, k) => [m, `${st.title}: ${st.notes[k]}`]));
     let from = 0;
     out.innerHTML = `<p>Solved in ${all.length} moves. The 3D cube now shows your cube, so check it matches. Click a step to jump to it, then use Step or Play.</p>`
