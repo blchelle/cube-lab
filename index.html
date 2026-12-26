@@ -29,7 +29,7 @@
   .alg b { display:block; font-size:13px; color:var(--muted); font-weight:500; }
   code, .tokens { font-family:ui-monospace, Menlo, monospace; }
   .bar { border-top:1px solid var(--line); padding:12px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--panel); }
-  .tokens { display:flex; flex-wrap:wrap; gap:4px; flex:1 1 100%; min-height:30px; max-height:68px; overflow-y:auto; font-size:17px; }
+  .tokens { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 100%; min-height:30px; max-height:68px; overflow-y:auto; font-size:17px; }
   .palette { display:flex; gap:6px; margin:12px 0; }
   .palette button { width:34px; height:34px; padding:0; }
   .palette button.on { outline:3px solid #fff; outline-offset:2px; }
@@ -40,6 +40,9 @@
   .tokens span { padding:2px 7px; border-radius:6px; background:#232834; }
   .tokens span.done { color:var(--muted); background:none; }
   .tokens span.cur { background:var(--accent); color:#111; }
+  .tokens span.grp { display:inline-flex; gap:3px; padding:2px; background:none; border:1px solid var(--line); border-radius:8px; }
+  .tokens span.grp.on { border-color:var(--accent); }
+  #caption small { display:block; color:var(--muted); font-size:12px; letter-spacing:.04em; text-transform:uppercase; }
   .pad { display:grid; grid-template-columns:repeat(7, 44px); gap:4px; }
   .pad button { padding:5px 0; font-family:ui-monospace, Menlo, monospace; }
   .grow { flex:1; }
@@ -103,6 +106,28 @@ function topFace(yellow) {
   const cells = [...Array(9)].map((_, k) => `<rect x="${k % 3 * 20 + 2}" y="${Math.floor(k / 3) * 20 + 2}" width="17" height="17" rx="3" fill="${yellow.includes(k) ? '#ffd500' : '#4a505c'}"/>`);
   return `<svg viewBox="0 0 64 64" width="64" height="64" role="img"><rect width="64" height="64" rx="6" fill="#111"/>${cells.join('')}</svg>`;
 }
+// a walkthrough is a list of [moves, what that group of moves accomplishes]
+const steps = (...groups) => ({ alg: groups.map(g => g[0]).join(' '), why: groups.flatMap(([m, w]) => m.split(' ').map(() => w)) });
+const passes = (alg, n, why, done) => Array.from({ length: n }, (_, k) => [alg, k < n - 1 ? `Pass ${k + 1} of ${n}: ${why}` : `Pass ${n} of ${n}: ${done}`]);
+const WHITE_FACING = [
+  ["U'", "Out of the way: white faces you, so F alone would drop it in upside down. Move the edge to the top-right first."],
+  ["R' F", "The real move: R' brings the edge down to the front-right with green facing you, then F swings it into the bottom, white facing down."],
+  ['R', "Put it back: R' also lifted the white-orange edge out of the bottom. R puts it back."]];
+const PAIR_RIGHT = [
+  ["U R U' R'", "Pair up: U moves the edge aside, R lifts the white corner out of the slot, U' brings the edge back, and R' sets the corner right next to it."],
+  ["U' F' U F", "Insert the pair: U' moves it aside, F' opens the slot, U brings the pair back to the front, and F drops both into the slot."]];
+const PAIR_LEFT = [
+  ["U' L' U L", "Pair up: U' moves the edge aside, L' lifts the white corner out of the slot, U brings the edge back, and L sets the corner right next to it."],
+  ["U F U' F'", "Insert the pair: U moves it aside, F opens the slot, U' brings the pair back to the front, and F' drops both into the slot."]];
+const CYCLE = pre => [
+  ["U R U'", `${pre}Move A: an R turn wrapped in U and U'. It brings a white corner up into the top.`],
+  ["L'", `${pre}Move B: turn the left side. It shares just one corner spot with move A, the top-back-left.`],
+  ["U R' U'", `${pre}Undo move A: the white corner goes back down.`],
+  ['L', `${pre}Undo move B. Only the spot where A and B overlapped stays changed: three top corners have cycled, and the front-right one stayed put.`]];
+const twist = (n, dir, last) => passes("R' D' R D", n, `yellow faces ${dir}, so this corner takes ${n}. The bottom gets messy for now; keep going.`, last ? 'yellow faces up, and the bottom has fixed itself.' : 'yellow faces up. The bottom stays messy until the last corner.');
+const NEXT = ['U', 'Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.'];
+const FINISH = m => [m, 'All yellow is up. Turn the top until it matches the sides: solved!'];
+
 const LESSONS = [
   { title: '0 · Basics', body: `
     <h2>How the cube works</h2>
@@ -122,7 +147,7 @@ const LESSONS = [
     <p><code>R</code> right · <code>L</code> left · <code>U</code> up · <code>D</code> down · <code>F</code> front · <code>B</code> back</p>
     <p><code>R'</code> (R prime) is counter-clockwise. <code>R2</code> is a half turn. <code>y</code> turns the whole cube like U.</p>
     <p>Try the move buttons below the cube. Then try this classic — do it 6 times and the cube comes back to solved:</p>`,
-    algs: [{ name:'The “sexy move” — used everywhere', alg:"R U R' U'", setup:'' }] },
+    algs: [{ name:'The “sexy move” — used everywhere', ...steps(['R U', 'A move, then another move.'], ["R' U'", 'Undo the R, then undo the U. Only the pieces where the two moves overlap end up changed.']) }] },
 
   { title: '1 · White cross', body: `
     <h2>Goal: a white plus on the bottom</h2>
@@ -149,24 +174,13 @@ const LESSONS = [
     </ul>
     <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:'Top layer, white on top', alg:'F2', why:[
-        'The white-green edge is at the top-front, over the green center, with white on top. Turn the front face twice to drop it into the bottom, white facing down.'] },
-      { name:'Top layer, white facing you', alg:"U' R' F R", why:[
-        'The white-green edge is at the top-front, over the green center, but white faces you. Turn the top to move it out of the way, over to the right side.',
-        'Turn the right face so the edge comes down to the front-right, with green facing you.',
-        'Turn the front face. The edge swings into the bottom next to the green center, white facing down.',
-        'Turn the right face back. That undoes the earlier right turn, so the white-orange edge it moved goes back to the bottom.'] },
-      { name:'Stuck in the middle layer', alg:"R U R' F2", why:[
-        'The white-green edge is stuck in the middle layer at the front-right. Turn the right face to lift it to the top.',
-        'Turn the top to bring the edge to the front, over the green center.',
-        'Turn the right face back, so the bottom edge that R moved goes back to its spot.',
-        'White is on top now: turn the front face twice to drop it in.'] },
-      { name:'In the bottom, but flipped', alg:"F2 U' R' F R", why:[
-        'The white-green edge is in its spot but flipped: white faces you instead of down. Turn the front face twice to lift it to the top.',
-        'Now it is at the top-front with white facing you. Turn the top to move it out of the way, over to the right side.',
-        'Turn the right face so the edge comes down to the front-right, with green facing you.',
-        'Turn the front face. The edge swings into the bottom next to the green center, white facing down.',
-        'Turn the right face back, so the white-orange edge it moved goes back to the bottom.'] },
+      { name:'Top layer, white on top', ...steps(['F2', 'White is on top, right over its spot: turn the front twice to carry it straight down, white facing down.']) },
+      { name:'Top layer, white facing you', ...steps(...WHITE_FACING) },
+      { name:'Stuck in the middle layer', ...steps(
+        ['R U', 'Lift it out: R brings the stuck edge up to the top, and U moves it over the green center.'],
+        ["R'", 'Put it back: undo the R, so the white edge it moved returns to the bottom.'],
+        ['F2', 'White is on top now: turn the front twice to drop it in.']) },
+      { name:'In the bottom, but flipped', ...steps(['F2', "Lift it out: it's in its spot but flipped. Turn the front twice to bring it up to the top-front, white facing you."], ...WHITE_FACING) },
     ] },
 
   { title: '2 · White corners', body: `
@@ -178,9 +192,9 @@ const LESSONS = [
       <li>Corner stuck in the bottom in the wrong spot? Hold it front-right and do <code>R U R' U'</code> once to pop it up.</li>
     </ul>`,
     algs: [
-      { name:'White facing right — 1×', alg:"R U R' U'" },
-      { name:'White facing up — 3×', alg:"R U R' U' R U R' U' R U R' U'" },
-      { name:'White facing front — 5×', alg:"R U R' U' R U R' U' R U R' U' R U R' U' R U R' U'" },
+      { name:'White facing right — 1×', ...steps(...passes("R U R' U'", 1, '', 'white faces right, so one pass drops the corner into its slot, white facing down.')) },
+      { name:'White facing up — 3×', ...steps(...passes("R U R' U'", 3, 'white faces up, so it takes 3. Each pass moves the corner between the top and its slot, twisting it a little.', 'the corner drops into its slot, white facing down.')) },
+      { name:'White facing front — 5×', ...steps(...passes("R U R' U'", 5, 'white faces you, so it takes 5. Each pass moves the corner between the top and its slot, twisting it a little.', 'the corner drops into its slot, white facing down.')) },
     ] },
 
   { title: '3 · Middle layer', body: `
@@ -209,12 +223,13 @@ const LESSONS = [
     </ol>
     <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:'Goes to the right', alg:"U R U' R' U' F' U F" },
-      { name:'Goes to the left', alg:"U' L' U L U F U' F'" },
-      { name:'Stuck in its slot, flipped', alg:"U R U' R' U' F' U F U2 U R U' R' U' F' U F", why:[
-        ...Array(8).fill('Do the right algorithm to kick the stuck green-orange edge out of its slot and up into the top layer.'),
-        'The edge is now in the top layer. Turn the top so its front color (green) sits over the green center, making an upside-down T.',
-        ...Array(8).fill('Its top color (orange) matches the right center, so insert it with the right algorithm.')] },
+      { name:'Goes to the right', ...steps(...PAIR_RIGHT) },
+      { name:'Goes to the left', ...steps(...PAIR_LEFT) },
+      { name:'Stuck in its slot, flipped', ...steps(
+        ["U R U' R'", 'Kick it out: start the right algorithm. R lifts the stuck green-orange edge out of its slot, and it ends up at the top-back.'],
+        ["U' F' U F", 'Finish the right algorithm: a yellow top edge goes into the slot in its place.'],
+        ['U2', 'Line it up: turn the top so the edge\'s front color (green) sits over the green center, making an upside-down T.'],
+        ...PAIR_RIGHT.map(([m, w]) => [m, 'Its top color (orange) matches the right center. ' + w])) },
     ] },
 
   { title: '4 · Yellow cross', body: `
@@ -240,12 +255,22 @@ const LESSONS = [
     <p>The sides of the top layer will look messy. That's fine: the next lessons fix them.</p>
     <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:'Line (left to right)', alg:"F R U R' U' F'", why: Array(6).fill('Line running left to right: the line algorithm turns it into the cross.') },
-      { name:'L (arms at back and left)', alg:"F U R U' R' F'", why: Array(6).fill('L with its arms at the back and left: the L algorithm turns it into the cross.') },
-      { name:'Just a dot', alg:"F R U R' U' F' U2 F U R U' R' F'", why: [
-        ...Array(6).fill('Only a dot: do the line algorithm from any angle. It turns the dot into an L.'),
-        'Now there is an L, but its arms point to the front and right. Turn the top twice so they point to the back and left.',
-        ...Array(6).fill('The L is in position: the L algorithm turns it into the cross.')] },
+      { name:'Line (left to right)', ...steps(
+        ['F', 'Out of the way: tip the front face so the top-front edge moves down to the right side.'],
+        ["R U R' U'", 'The real move: shuffles the top edges around, flipping them as they go.'],
+        ["F'", 'Put it back: undo F. The first two layers come back, and the line has become a cross.']) },
+      { name:'L (arms at back and left)', ...steps(
+        ['F', 'Out of the way: tip the front face so the top-front edge moves down to the right side.'],
+        ["U R U' R'", 'The real move: like R U R\' U\' in a different order. It shuffles the top edges, flipping them as they go.'],
+        ["F'", 'Put it back: undo F. The first two layers come back, and the L has become a cross.']) },
+      { name:'Just a dot', ...steps(
+        ['F', 'Line algorithm, out of the way: only a dot, so start from any angle. Tip the front face.'],
+        ["R U R' U'", 'Line algorithm, real move: shuffle and flip the top edges.'],
+        ["F'", 'Line algorithm, put it back: the dot has become an L.'],
+        ['U2', 'The L\'s arms point to the front and right. Turn the top twice so they point to the back and left.'],
+        ['F', 'L algorithm, out of the way: tip the front face.'],
+        ["U R U' R'", 'L algorithm, real move: shuffle and flip the top edges.'],
+        ["F'", 'L algorithm, put it back: the L has become a cross.']) },
     ] },
 
   { title: '5 · Yellow edges', body: `
@@ -255,7 +280,9 @@ const LESSONS = [
       <li>If two <b>neighboring</b> edges match, hold them at the back and right, then do the algorithm.</li>
       <li>If two <b>opposite</b> edges match, do the algorithm once from anywhere, then try again.</li>
     </ul>`,
-    algs: [{ name:'Swap front & left edges', alg:"R U R' U R U2 R' U" }] },
+    algs: [{ name:'Swap front & left edges', ...steps(
+      ["R U R' U R U2 R'", 'The real move: R ... R\' pairs keep the bottom two layers safe while the top edges cycle around.'],
+      ['U', 'Turn the top: now the front and left edges have swapped, and every edge matches its side.']) }] },
 
   { title: '6 · Place corners', body: `
     <h2>Goal: every yellow corner in its right spot</h2>
@@ -279,15 +306,13 @@ const LESSONS = [
     <p>So it takes 1 or 2 times, or up to 3 if you started with none.</p>
     <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:'One in place, once is enough', alg:"U R U' L' U R' U' L", why: Array(8).fill('The front-right corner is already in its spot. One pass of the algorithm cycles the other three into place.') },
-      { name:'One in place, needs it twice', alg:"U R U' L' U R' U' L U R U' L' U R' U' L", why: [
-        ...Array(8).fill('The front-right corner is in its spot. First pass: the other three move one step around.'),
-        ...Array(8).fill('Still only one in its spot, so do it again without turning the cube. The second pass finishes them.')] },
-      { name:'None in place', alg:"U R U' L' U R' U' L y U R U' L' U R' U' L y'", why: [
-        ...Array(8).fill('No corner is in its spot. Do the algorithm once from any angle.'),
-        'Now the back-right corner is in its spot. Turn the whole cube so it is at the front-right.',
-        ...Array(8).fill('One pass with the correct corner at the front-right cycles the other three into place.'),
-        'Turn the whole cube back so green faces you again.'] },
+      { name:'One in place, once is enough', ...steps(...CYCLE('')) },
+      { name:'One in place, needs it twice', ...steps(...CYCLE('1st time: '), ...CYCLE('Still only one in its spot, so again without turning the cube. 2nd time: ')) },
+      { name:'None in place', ...steps(
+        ...CYCLE('None in place, so once from any angle. '),
+        ['y', 'Now the back-right corner is in its spot. Turn the whole cube so it is at the front-right.'],
+        ...CYCLE('One in place at the front-right. '),
+        ["y'", 'Turn the whole cube back so green faces you again.']) },
     ] },
 
   { title: '7 · Twist corners', body: `
@@ -316,9 +341,9 @@ const LESSONS = [
     <p><b>If the bottom stays scrambled at the end,</b> you either turned the whole cube partway through, or stopped a corner before its full 2 or 4.</p>
     <p>Click a case below to watch it.</p>`,
     algs: [
-      { name:"Two twisted corners", alg:"R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U'", why:["The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "All yellow is up and the bottom has fixed itself. Turn the top until it matches the sides: solved!"] },
-      { name:"Three twisted corners", alg:"R' D' R D R' D' R D U R' D' R D R' D' R D U R' D' R D R' D' R D U2", why:["The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "All yellow is up and the bottom has fixed itself. Turn the top until it matches the sides: solved!"] },
-      { name:"Four twisted corners", alg:"R' D' R D R' D' R D U R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U", why:["The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The first twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing right, so do R' D' R D 2 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "That corner is done. Turn only the top to bring the next twisted corner to the front-right. Never turn the whole cube here.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "The next twisted corner is at the front-right with yellow facing front, so do R' D' R D 4 times. The bottom will look scrambled; keep going.", "All yellow is up and the bottom has fixed itself. Turn the top until it matches the sides: solved!"] },
+      { name:'Two twisted corners', ...steps(...twist(2, 'right'), NEXT, ...twist(4, 'front', true), FINISH("U'")) },
+      { name:'Three twisted corners', ...steps(...twist(2, 'right'), NEXT, ...twist(2, 'right'), NEXT, ...twist(2, 'right', true), FINISH('U2')) },
+      { name:'Four twisted corners', ...steps(...twist(2, 'right'), NEXT, ...twist(2, 'right'), NEXT, ...twist(4, 'front'), NEXT, ...twist(4, 'front', true), FINISH('U')) },
     ] },
 
   { title: '8 · Practice', body: `
@@ -423,7 +448,7 @@ scene.add(arrow);
 const caption = document.getElementById('caption');
 
 // show which layer the next move turns, which way, and why
-function preview(move, why) {
+function preview(move, why, part = '') {
   if (!move) {
     arrow.visible = false;
     highlight(hl);
@@ -441,7 +466,7 @@ function preview(move, why) {
   arrow.scale.x = dir * (move[1] === "'" ? -1 : 1) > 0 ? 1 : -1;
   const how = move[1] === '2' ? 'twice (half turn)' : move[1] === "'" ? 'counter-clockwise' : 'clockwise';
   const side = 'LDB'.includes(move[0]) ? ' (as if looking straight at that side; follow the pink arrow)' : '';
-  caption.innerHTML = `<b>Next: ${move}</b> · turn the ${FACE_NAMES[move[0]]} ${move[0] === 'y' ? '' : 'face '}${how}${side}${why ? `<i>${why}</i>` : ''}`;
+  caption.innerHTML = `${part ? `<small>${part}</small>` : ''}<b>Next: ${move}</b> · turn the ${FACE_NAMES[move[0]]} ${move[0] === 'y' ? '' : 'face '}${how}${side}${why ? `<i>${why}</i>` : ''}`;
 }
 
 const snap = new THREE.Matrix4();
@@ -481,27 +506,37 @@ const enqueue = fn => queue = queue.then(fn);
 const speed = () => +document.getElementById('speed').value;
 let tokens = [], i = 0, current = null;
 
+let whys = [];
+// consecutive moves with the same note form one group
+const groups = () => tokens.reduce((g, _, k) => (k && whys[k] && whys[k] === whys[k - 1] ? g[g.length - 1].push(k) : g.push([k]), g), []);
 function renderTokens() {
+  const tok = k => `<span class="${k < i ? 'done' : k === i ? 'cur' : ''}">${tokens[k]}</span>`;
   document.getElementById('tokens').innerHTML = tokens.length
-    ? tokens.map((t, k) => `<span class="${k < i ? 'done' : k === i ? 'cur' : ''}">${t}</span>`).join('')
+    ? groups().map(g => whys[g[0]] ? `<span class="grp${g.includes(i) ? ' on' : ''}">${g.map(tok).join('')}</span>` : tok(g[0])).join('')
     : `<span class="done">${practiceK ? 'Your turn.' : 'Free play.'}</span>`;
 }
 
-let whys = [];
 function showStep() {
   renderTokens();
-  if (i < tokens.length) return preview(tokens[i], whys[i]);
+  const G = groups(), gi = G.findIndex(g => g.includes(i));
+  const part = whys[i] && G.length > 1 ? `Part ${gi + 1} of ${G.length} · move ${G[gi].indexOf(i) + 1} of ${G[gi].length}` : '';
+  if (i < tokens.length) return preview(tokens[i], whys[i], part);
   preview(null);
-  caption.innerHTML = tokens.length ? '<b>Done!</b> That case is solved. Hit Replay to watch it again.' : '';
+  caption.innerHTML = !tokens.length ? ''
+    : hl === 'custom' ? '<b>Done!</b> The highlighted pieces are the only ones it changed. Everything else is back where it started.'
+    : current && current[2] && current[2].join(' ') === current[0] && !current[3] ? '<b>Done!</b> Nothing changed: every piece is back where it started.'
+    : '<b>Done!</b> That case is solved. Hit Replay to watch it again.';
 }
 // any new action stops a running Play instead of waiting behind it in the queue
 let runId = 0;
 // bg: moves that set up the rest of the cube first, so a demo ends where that step really leaves you
-function load(alg, why = [], bg = []) {
+function load(alg, why = [], bg = [], mark = null) {
   runId++;
-  current = [alg, why, bg];
+  current = [alg, why, bg, mark];
   practiceK = null;
   enqueue(async () => {
+    HL.custom = h => mark.has('' + [h.x, h.y, h.z]);
+    hl = mark ? 'custom' : hl === 'custom' ? '' : hl;
     build();
     for (const t of bg) await turn(t, 0);
     tokens = parse(alg);
@@ -672,20 +707,84 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') prev();
 });
 
+
+// "Why it works" per lesson: the idea behind the algorithms, plus algorithms to watch on a solved cube
+const INSIGHTS = {
+  0: { html: `
+    <p>Three ideas explain almost every algorithm in this method:</p>
+    <ol>
+      <li><b>Protect what's solved.</b> Each step has to leave the earlier ones alone. That's why later algorithms look roundabout: the hard part isn't moving a piece, it's moving it <i>without breaking anything else</i>.</li>
+      <li><b>Move something out of the way, do the real move, put it back.</b> Move a solved piece out of harm's way, make the real move, then undo the first move so the solved piece comes back.</li>
+      <li><b>A move, another move, then both undone.</b> In <code>R U R' U'</code> you do <code>R</code>, then <code>U</code>, then undo the <code>R</code>, then undo the <code>U</code>. Almost everything returns. Only the few pieces where the two moves overlap end up changed.</li>
+    </ol>
+    <p><b>Why some cases never happen:</b> every piece has a position and a direction it faces. Edges can face 2 ways, corners 3. A real cube can never have exactly one flipped edge, one twisted corner, or just two pieces swapped. That's why the later lessons only ever show a few cases.</p>`,
+    watch: [{ name: "R U R' U': only a few pieces change", alg: "R U R' U'" }] },
+  1: { html: `
+    <p><code>F2</code> is simple: the edge is right above its spot, so the front face just carries it down.</p>
+    <p><code>U' R' F R</code> is <b>out of the way, real move, put it back</b>. <code>F</code> on its own would bring the edge down upside down, so first <code>U' R'</code> moves it to the front-right with green facing you, where <code>F</code> drops it in the right way round. But <code>R'</code> also lifted the white edge on the right side, so the final <code>R</code> puts it back.</p>`,
+    watch: [] },
+  2: { html: `
+    <p><code>R U R' U'</code> is <b>a move, another move, then both undone</b>. <code>R</code> and <code>U</code> overlap only around the front-right corner, so only a few pieces there change. The white layer elsewhere comes back untouched.</p>
+    <p><b>Why 1, 3 or 5 times?</b> Do <code>R U R' U'</code> 6 times and every piece is back where it started. Along the way, the corner above the slot moves down into the slot and back up, twisting a little each time. At pass 1, 3 or 5 it lands in the slot, and which one depends on which way white was facing at the start.</p>`,
+    watch: [{ name: "R U R' U'", alg: "R U R' U'" }, { name: "R U R' U' ×6: everything comes back", alg: Array(6).fill("R U R' U'").join(' ') }] },
+  3: { html: `
+    <p>The right algorithm is two halves: <code>U R U' R'</code> then <code>U' F' U F</code>.</p>
+    <ol>
+      <li>The first half lifts the slot's white corner up and parks it right next to your edge, so the two form a pair.</li>
+      <li>The second half opens the slot from the front and drops the pair in together, which puts the white corner back.</li>
+    </ol>
+    <p>The left algorithm is the mirror image. Every move that disturbs the white layer is undone later in the algorithm, so only the top layer and the slot you're filling end up changed.</p>`,
+    watch: [{ name: "Right algorithm", alg: "U R U' R' U' F' U F" }] },
+  4: { html: `
+    <p><code>F R U R' U' F'</code> is <b>out of the way, real move, put it back</b> around a familiar core:</p>
+    <ul>
+      <li><code>F</code> tips two top edges down into the front layer.</li>
+      <li><code>R U R' U'</code> (from lesson 2) shuffles them while leaving the bottom alone.</li>
+      <li><code>F'</code> tips everything back. The edges come back up flipped, now yellow side up.</li>
+    </ul>
+    <p>Only top-layer pieces change, so your first two layers are safe.</p>`,
+    watch: [{ name: "F R U R' U' F'", alg: "F R U R' U' F'" }] },
+  5: { html: `
+    <p><code>R U R' U R U2 R'</code> is built from <code>R ... R'</code> pairs. Each <code>R</code> lifts the right column out of the way, a <code>U</code> turns the top while it's out, and <code>R'</code> brings it back. The bottom keeps coming back, while the top pieces get rearranged: two edges swap.</p>
+    <p>It also moves the top corners, which is fine. Lessons 6 and 7 fix them.</p>`,
+    watch: [{ name: "R U R' U R U2 R' U", alg: "R U R' U R U2 R' U" }] },
+  6: { html: `
+    <p><code>U R U' L' U R' U' L</code> is <b>a move, another move, then both undone</b>, with bigger pieces: the first move is <code>U R U'</code> and the second is <code>L'</code>.</p>
+    <p>Those two only overlap at one corner, so the result is tiny: <b>exactly three corners swap around</b> and nothing else moves. The front-right corner isn't one of them, which is why you keep the correct corner there.</p>`,
+    watch: [{ name: "U R U' L' U R' U' L", alg: "U R U' L' U R' U' L" }] },
+  7: { html: `
+    <p><code>R' D' R D</code> is <b>a move, another move, then both undone</b>. It twists the front-right top corner, but it also messes up a few bottom pieces.</p>
+    <p><b>Why the bottom fixes itself:</b> 6 passes of <code>R' D' R D</code> bring every piece back. Your corners always need 2 + 4, 2 + 2 + 2, and so on, which adds up to a multiple of 6. The <code>U</code> turns between corners never touch the bottom. So by the end, the bottom damage has fully cancelled and only the top corners stay twisted, the right way.</p>
+    <p>That's also why turning the whole cube partway through breaks it: then a different "bottom" collects the damage.</p>`,
+    watch: [
+      { name: "R' D' R D ×2: corner twisted, bottom messy", alg: "R' D' R D R' D' R D" },
+      { name: "×2, U, ×4, U': only two corners change", alg: "R' D' R D R' D' R D U R' D' R D R' D' R D R' D' R D R' D' R D U'" }] },
+};
+// play alg from a solved cube; at the end only the pieces it changed stay highlighted
+function watch(alg) {
+  const end = parse(alg).reduce(moveState, SOLVED);
+  const changed = new Set(SLOTS.filter((sl, i) => end[i] !== SOLVED[i]).map(sl => '' + sl.p));
+  load(alg, parse(alg).map(() => 'Watch which pieces move. At the end, the ones it changed stay highlighted.'), parse(alg), changed.size ? changed : null);
+}
+
 // --- lessons ---
 const nav = document.getElementById('nav'), lessonEl = document.getElementById('lesson');
 function show(k) {
   [...nav.children].forEach((b, j) => b.classList.toggle('on', j === k));
   const L = LESSONS[k];
   practiceSol = '';
+  const ins = INSIGHTS[k];
   lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg"><b>${a.name}</b><code>${a.alg}</code></div>`).join('')
+    + (ins ? `<h2>Why it works</h2>${ins.html}${ins.watch.length ? '<p class="sub">Watch what it changes, starting from a solved cube:</p>' : ''}`
+      + ins.watch.map(w => `<div class="alg watch"><b>${w.name}</b><code>${w.alg}</code></div>`).join('') : '')
     + (GOALS[k] ? `<h2>Practice</h2><p>${GOALS[k][0]}</p><div class="hl"><button data-practice>New practice setup</button><button data-solution>Show solution</button></div>
       <p class="sub">Every setup is new. Solve it with the move buttons, or copy it onto your real cube.</p>` : '')
     + `<div class="lessonNav">${k ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}${k < LESSONS.length - 1 ? '<button data-go="1">Next lesson ›</button>' : ''}</div>`;
   lessonEl.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { show(k + +el.dataset.go); lessonEl.parentElement.scrollTop = 0; });
   lessonEl.querySelector('[data-practice]')?.addEventListener('click', () => startPractice(k));
   lessonEl.querySelector('[data-solution]')?.addEventListener('click', () => practiceSol && load(practiceSol, [], practiceBg));
-  lessonEl.querySelectorAll('.alg').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why, background(k)));
+  lessonEl.querySelectorAll('.alg:not(.watch)').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why, background(k)));
+  lessonEl.querySelectorAll('.watch').forEach((el, j) => el.onclick = () => watch(ins.watch[j].alg));
   lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
   enqueue(() => highlight(''));
   if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why, background(k));
@@ -832,7 +931,7 @@ ro.observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
-window.cubeTest = { load, play, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
+window.cubeTest = { load, play, watch, INSIGHTS, get hl() { return hl; }, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
 </script>
 </body>
 </html>
