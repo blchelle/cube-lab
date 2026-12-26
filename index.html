@@ -679,7 +679,8 @@ function iconImages() {
       if (n[1]) st.rotation.x = Math.PI / 2;
       scene.add(st);
     });
-    cam.position.set(4.2, view === 'below' ? -4 : 4, 6.5);
+    // back off until the cube's bounding sphere (radius 1.5·√3 ≈ 2.6) fits the field of view
+    cam.position.set(4.2, view === 'below' ? -4 : 4, 6.5).setLength(2.7 / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)));
     cam.lookAt(0, 0, 0);
     r.render(scene, cam);
     return r.domElement.toDataURL();
