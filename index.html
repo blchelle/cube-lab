@@ -27,7 +27,14 @@
   .alg b { display:block; font-size:13px; color:var(--muted); font-weight:500; }
   code, .tokens { font-family:ui-monospace, Menlo, monospace; }
   .bar { border-top:1px solid var(--line); padding:12px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--panel); }
-  .tokens { display:flex; flex-wrap:wrap; gap:4px; flex:1 1 100%; min-height:30px; font-size:17px; }
+  .tokens { display:flex; flex-wrap:wrap; gap:4px; flex:1 1 100%; min-height:30px; max-height:68px; overflow-y:auto; font-size:17px; }
+  .palette { display:flex; gap:6px; margin:12px 0; }
+  .palette button { width:34px; height:34px; padding:0; }
+  .palette button.on { outline:3px solid #fff; outline-offset:2px; }
+  .net { display:grid; grid-template-columns:repeat(12, 26px); grid-auto-rows:26px; gap:2px; margin:12px 0; }
+  .net div { border-radius:4px; cursor:pointer; }
+  .net div.center { cursor:default; display:grid; place-items:center; font:700 11px system-ui; color:rgba(0,0,0,.55); }
+  .err { color:#ff7b7b; }
   .tokens span { padding:2px 7px; border-radius:6px; background:#232834; }
   .tokens span.done { color:var(--muted); background:none; }
   .tokens span.cur { background:var(--accent); color:#111; }
@@ -80,6 +87,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { solve, NET, NAMES, SLOTS, SOLVED, slotIndex } from './solver.js';
 
 const COLORS = { U:0xffd500, D:0xffffff, F:0x009b48, B:0x0046ad, R:0xff5800, L:0xb71234 };
 const FACES = { R:[1,0,0], L:[-1,0,0], U:[0,1,0], D:[0,-1,0], F:[0,0,1], B:[0,0,-1] };
@@ -202,6 +210,19 @@ const LESSONS = [
     <p>Hit <b>Scramble</b>, grab your real cube, and copy the scramble onto it. Then solve it step by step with the lessons. Use the move buttons here to try ideas before doing them on the real cube.</p>
     <p>Tip: drill each algorithm until your hands know it — say the letters out loud while you turn.</p>`,
     algs: [] },
+
+  { title: '9 · Solve my cube', solver: true, body: `
+    <h2>Solve my cube</h2>
+    <p>Enter your cube's colors and get a step-by-step solution using the beginner method you've learned.</p>
+    <ul>
+      <li>Hold your cube with the <b>yellow center on top</b> and the <b>green center facing you</b>. Keep it that way while you fill in the colors.</li>
+      <li>Front, right, back and left: fill each in as you see it looking straight at it, with yellow on top.</li>
+      <li>Top: tip the cube toward you. The row touching green goes at the bottom of the top face.</li>
+      <li>Bottom: tip the top away from you. The row touching green goes at the top of the bottom face.</li>
+    </ul>
+    <p>Pick a color, then click squares to paint them.</p>
+    <div id="solver"></div>`,
+    algs: [] },
 ];
 
 // --- scene ---
@@ -236,6 +257,7 @@ function build() {
       s.position.set(n[0] * 0.481, n[1] * 0.481, n[2] * 0.481);
       if (n[0]) s.rotation.y = Math.PI / 2;
       if (n[1]) s.rotation.x = Math.PI / 2;
+      s.userData.f = f;
       c.add(s);
     }
     cube.add(c);
@@ -531,8 +553,52 @@ function show(k) {
   lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
   enqueue(() => highlight(''));
   if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why);
+  if (L.solver) renderSolver();
   location.hash = k;
 }
+// --- solve my cube ---
+let netColors = SOLVED.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null), brush = 'D';
+const css = c => c ? '#' + COLORS[c].toString(16).padStart(6, '0') : '#3a404d';
+const NET_AT = { U: [3, 0], L: [0, 3], F: [3, 3], R: [6, 3], B: [9, 3], D: [3, 6] };
+function renderSolver() {
+  const el = document.getElementById('solver');
+  el.innerHTML = `<div class="palette">${Object.keys(NAMES).map(c => `<button data-c="${c}" title="${NAMES[c]}" aria-label="${NAMES[c]}" style="background:${css(c)}" class="${c === brush ? 'on' : ''}"></button>`).join('')}</div>
+    <div class="net">${Object.entries(NET).map(([f, cells]) => cells.map((slot, k) => `<div data-slot="${slot}" style="grid-column:${NET_AT[f][0] + k % 3 + 1};grid-row:${NET_AT[f][1] + Math.floor(k / 3) + 1};background:${css(netColors[slot])}"${k === 4 ? ` class="center">${f}` : '>'}</div>`).join('')).join('')}</div>
+    <div class="hl"><button id="solveBtn" class="on">Solve it</button><button id="fromCube">Copy from 3D cube</button><button id="clearNet">Clear</button></div>
+    <div id="solveOut"></div>`;
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { brush = b.dataset.c; renderSolver(); });
+  el.querySelectorAll('[data-slot]:not(.center)').forEach(d => d.onclick = () => {
+    netColors[+d.dataset.slot] = brush;
+    d.style.background = css(brush);
+  });
+  el.querySelector('#clearNet').onclick = () => { netColors = netColors.map((c, i) => '' + SLOTS[i].p === '' + SLOTS[i].n ? c : null); renderSolver(); };
+  el.querySelector('#fromCube').onclick = () => enqueue(() => { netColors = readCube(); renderSolver(); });
+  el.querySelector('#solveBtn').onclick = () => {
+    const out = el.querySelector('#solveOut');
+    let steps;
+    try { steps = solve(netColors); } catch (e) { out.innerHTML = `<p class="err">${e.message}</p>`; return; }
+    const all = steps.flatMap(st => st.moves.map((m, k) => [m, `${st.title}: ${st.notes[k]}`]));
+    let from = 0;
+    out.innerHTML = `<p>Solved in ${all.length} moves. The 3D cube now shows your cube, so check it matches. Click a step to jump to it, then use Step or Play.</p>`
+      + steps.map(st => `<div class="alg" data-from="${from}"><b>${st.title} · ${st.moves.length ? (from += st.moves.length, st.moves.length + ' moves') : 'already done'}</b><code>${st.moves.join(' ')}</code></div>`).join('');
+    const loadFrom = k => load(all.slice(k).map(r => r[0]).join(' '), all.slice(k).map(r => r[1]));
+    out.querySelectorAll('[data-from]').forEach(d => d.onclick = () => loadFrom(+d.dataset.from));
+    loadFrom(0);
+  };
+}
+// facelets of the 3D cube in solver order, undoing whole-cube y turns
+function readCube() {
+  const front = cube.children.find(c => c.userData.home.z === 1 && kind(c.userData.home) === 1);
+  const undo = new THREE.Quaternion().setFromAxisAngle(Y, -Math.atan2(front.position.x, front.position.z));
+  const out = Array(54);
+  for (const c of cube.children) for (const s of c.children) {
+    const p = c.position.clone().applyQuaternion(undo).round();
+    const n = s.position.clone().normalize().applyQuaternion(c.quaternion).applyQuaternion(undo).round();
+    out[slotIndex(p.toArray(), n.toArray())] = s.userData.f;
+  }
+  return out;
+}
+
 LESSONS.forEach((L, k) => {
   const b = document.createElement('button');
   b.textContent = L.title;
@@ -552,7 +618,7 @@ ro.observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
-window.cubeTest = { load, play, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
+window.cubeTest = { load, play, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
 </script>
 </body>
 </html>
