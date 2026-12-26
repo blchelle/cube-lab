@@ -448,7 +448,7 @@ function build() {
 }
 
 let hl = '';
-const dimBox = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.08 });
+const hlBox = new THREE.MeshBasicMaterial({ color: 0xff2fd6 });
 const kind = h => Math.abs(h.x) + Math.abs(h.y) + Math.abs(h.z);
 const HL = {
   centers: h => kind(h) === 1,
@@ -460,18 +460,12 @@ const HL = {
 // only call when no turn is in flight (pivot groups have no home)
 function highlight(mode) {
   hl = mode;
-  paint(c => !mode || HL[mode](c.userData.home), 0.12);
+  paint(c => !mode || HL[mode](c.userData.home));
 }
-function paint(isOn, dim) {
-  for (const c of cube.children) {
-    const on = isOn(c);
-    c.material = on ? boxMat : dimBox;
-    for (const s of c.children) {
-      s.material.transparent = !on;
-      s.material.opacity = on ? 1 : dim;
-      s.material.needsUpdate = true;
-    }
-  }
+// highlighted pieces get a glowing pink body instead of dimming everything else
+function paint(isOn) {
+  const on = cube.children.map(isOn), some = on.includes(false);
+  cube.children.forEach((c, k) => c.material = some && on[k] ? hlBox : boxMat);
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -495,7 +489,7 @@ function preview(move, why, part = '') {
     return;
   }
   const [axis, layer, dir] = MOVES[move[0]];
-  paint(c => layer === null || Math.round(c.position[axis]) === layer, 0.25);
+  paint(c => layer === null || Math.round(c.position[axis]) === layer);
   arrow.visible = true;
   arrow.rotation.set(0, 0, 0);
   arrow.position.set(0, 0, 0);
