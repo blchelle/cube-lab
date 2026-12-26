@@ -32,6 +32,9 @@
   .pad button { padding:5px 0; font-family:ui-monospace, Menlo, monospace; }
   .grow { flex:1; }
   label { color:var(--muted); font-size:13px; display:flex; gap:6px; align-items:center; }
+  #caption { flex:1 1 100%; min-height:22px; }
+  #caption b { color:var(--accent); }
+  #caption i { color:var(--muted); font-style:normal; display:block; }
   .hl { display:flex; flex-wrap:wrap; gap:6px; }
   .hint { position:absolute; left:12px; bottom:10px; color:var(--muted); font-size:12px; pointer-events:none; }
   ul { padding-left:20px; }
@@ -51,6 +54,7 @@
 <main>
   <div id="view"><div class="hint">Drag to look around · keys U D L R F B (Shift = counter-clockwise)</div></div>
   <div class="bar">
+    <div id="caption"></div>
     <div class="tokens" id="tokens"><span class="done">Pick an algorithm on the left, or use the move buttons.</span></div>
     <button id="prev">‹ Back</button>
     <button id="next">Step ›</button>
@@ -107,8 +111,13 @@ const LESSONS = [
     </ul>
     <p>The cross is mostly intuitive — play with it until it clicks.</p>`,
     algs: [
-      { name:'White facing up', alg:'F2' },
-      { name:'White facing out (flipped)', alg:"U' R' F R" },
+      { name:'White facing up', alg:'F2', why:[
+        'The white-green edge is on top, right above the green center. Turn the front face twice to drop it into the bottom, white facing down.'] },
+      { name:'White facing out (flipped)', alg:"U' R' F R", why:[
+        'The white-green edge is above green, but upside down (white faces you). Turn the top to move it over to the right side.',
+        'Turn the right face so the edge comes down to the front-right, with green facing you.',
+        'Turn the front face. The edge swings into the bottom next to the green center, white facing down.',
+        'Turn the right face back. That undoes the earlier right turn, so the white-orange edge you moved goes back to the bottom.'] },
     ] },
 
   { title: '2 · White corners', body: `
@@ -239,15 +248,53 @@ const HL = {
 // only call when no turn is in flight (pivot groups have no home)
 function highlight(mode) {
   hl = mode;
+  paint(c => !mode || HL[mode](c.userData.home), 0.12);
+}
+function paint(isOn, dim) {
   for (const c of cube.children) {
-    const on = !mode || HL[mode](c.userData.home);
+    const on = isOn(c);
     c.material = on ? boxMat : dimBox;
     for (const s of c.children) {
       s.material.transparent = !on;
-      s.material.opacity = on ? 1 : 0.12;
+      s.material.opacity = on ? 1 : dim;
       s.material.needsUpdate = true;
     }
   }
+}
+
+const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
+const arrowMat = new THREE.MeshBasicMaterial({ color: 0xff2fd6, depthTest: false, transparent: true });
+const arrow = new THREE.Group();
+const arc = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 48, Math.PI * 1.5), arrowMat);
+const head = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.4, 16), arrowMat);
+head.position.set(0, -1, 0);
+head.rotation.z = -Math.PI / 2;
+arrow.add(arc, head);
+arrow.traverse(o => o.renderOrder = 10);
+arrow.visible = false;
+scene.add(arrow);
+const caption = document.getElementById('caption');
+
+// show which layer the next move turns, which way, and why
+function preview(move, why) {
+  if (!move) {
+    arrow.visible = false;
+    highlight(hl);
+    return;
+  }
+  const [axis, layer, dir] = MOVES[move[0]];
+  paint(c => layer === null || Math.round(c.position[axis]) === layer, 0.25);
+  arrow.visible = true;
+  arrow.rotation.set(0, 0, 0);
+  arrow.position.set(0, 0, 0);
+  if (axis === 'x') arrow.rotation.y = Math.PI / 2;
+  if (axis === 'y') arrow.rotation.x = -Math.PI / 2;
+  arrow.position[axis] = (layer ?? 1) * 1.6;
+  // the arc runs counter-clockwise about +axis; mirror it for clockwise
+  arrow.scale.x = dir * (move[1] === "'" ? -1 : 1) > 0 ? 1 : -1;
+  const how = move[1] === '2' ? 'twice (half turn)' : move[1] === "'" ? 'counter-clockwise' : 'clockwise';
+  const side = 'LDB'.includes(move[0]) ? ' (as if looking straight at that side; follow the pink arrow)' : '';
+  caption.innerHTML = `<b>Next: ${move}</b> · turn the ${FACE_NAMES[move[0]]} ${move[0] === 'y' ? '' : 'face '}${how}${side}${why ? `<i>${why}</i>` : ''}`;
 }
 
 const snap = new THREE.Matrix4();
@@ -292,26 +339,55 @@ function renderTokens() {
     : '<span class="done">Free play.</span>';
 }
 
-function load(alg) {
-  current = alg;
+let whys = [];
+function showStep() {
+  renderTokens();
+  if (i < tokens.length) return preview(tokens[i], whys[i]);
+  preview(null);
+  caption.innerHTML = tokens.length ? '<b>Done!</b> That case is solved. Hit Replay to watch it again.' : '';
+}
+function load(alg, why = []) {
+  current = [alg, why];
   enqueue(async () => {
     build();
     tokens = parse(alg);
+    whys = why;
     for (const t of [...tokens].reverse()) await turn(invert(t), 0);
     i = 0;
-    renderTokens();
+    showStep();
   });
 }
-const next = () => enqueue(async () => { if (i >= tokens.length) return; await turn(tokens[i], speed()); i++; renderTokens(); });
-const prev = () => enqueue(async () => { if (i === 0) return; i--; await turn(invert(tokens[i]), speed()); renderTokens(); });
-const play = () => enqueue(async () => { while (i < tokens.length) { await turn(tokens[i], speed()); i++; renderTokens(); } });
-const free = m => enqueue(async () => { tokens = []; renderTokens(); await turn(m, speed()); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function stepForward() {
+  await turn(tokens[i], speed());
+  i++;
+  showStep();
+}
+const next = () => enqueue(async () => { if (i < tokens.length) await stepForward(); });
+const prev = () => enqueue(async () => {
+  if (i === 0) return;
+  i--;
+  preview(invert(tokens[i]));
+  await turn(invert(tokens[i]), speed());
+  showStep();
+});
+const play = () => enqueue(async () => {
+  while (i < tokens.length) {
+    await wait(Math.max(600, speed() * 3));
+    await stepForward();
+  }
+});
+const free = m => enqueue(async () => {
+  tokens = [];
+  showStep();
+  await turn(m, speed());
+});
 
 document.getElementById('next').onclick = next;
 document.getElementById('prev').onclick = prev;
 document.getElementById('play').onclick = play;
-document.getElementById('replay').onclick = () => current && load(current);
-document.getElementById('reset').onclick = () => enqueue(() => { build(); tokens = []; renderTokens(); });
+document.getElementById('replay').onclick = () => current && load(...current);
+document.getElementById('reset').onclick = () => enqueue(() => { build(); tokens = []; showStep(); });
 document.getElementById('resetView').onclick = resetView;
 document.getElementById('scramble').onclick = () => enqueue(async () => {
   const faces = 'UDLRFB', mods = ['', "'", '2'], s = [];
@@ -321,6 +397,8 @@ document.getElementById('scramble').onclick = () => enqueue(async () => {
     s.push(f + mods[Math.floor(Math.random() * 3)]);
   }
   build();
+  preview(null);
+  caption.innerHTML = '';
   for (const m of s) await turn(m, 0);
   tokens = s; i = s.length; current = null;
   document.getElementById('tokens').innerHTML = '<span class="done">Scramble (from solved, yellow up / green front):</span>' + s.map(m => `<span>${m}</span>`).join('');
@@ -346,11 +424,11 @@ const nav = document.getElementById('nav'), lessonEl = document.getElementById('
 function show(k) {
   [...nav.children].forEach((b, j) => b.classList.toggle('on', j === k));
   const L = LESSONS[k];
-  lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg" data-alg="${a.alg}"><b>${a.name}</b><code>${a.alg}</code></div>`).join('');
-  lessonEl.querySelectorAll('.alg').forEach(el => el.onclick = () => load(el.dataset.alg));
+  lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg"><b>${a.name}</b><code>${a.alg}</code></div>`).join('');
+  lessonEl.querySelectorAll('.alg').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why));
   lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
   enqueue(() => highlight(''));
-  if (L.algs[0]) load(L.algs[0].alg);
+  if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why);
   location.hash = k;
 }
 LESSONS.forEach((L, k) => {
@@ -372,7 +450,7 @@ ro.observe(view);
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.equals(c.userData.home));
-window.cubeTest = { load, play, get queue() { return queue; }, LESSONS };
+window.cubeTest = { load, play, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
 </script>
 </body>
 </html>

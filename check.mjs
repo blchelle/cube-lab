@@ -15,4 +15,18 @@ const res = await p.evaluate(async () => {
   return out;
 });
 console.log(res.map(r => r.join(' | ')).join('\n'), '\nerrors:', errs);
+// arrow must point the way each move turns
+console.log(await p.evaluate(() => {
+  const { preview, head, THREE, MOVES } = cubeTest, out = [];
+  for (const f of 'UDLRFBy') for (const sfx of ['', "'"]) {
+    const m = f + sfx; preview(m); head.updateWorldMatrix(true, false);
+    const pos = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld);
+    const tip = new THREE.Vector3(0, 1, 0).transformDirection(head.matrixWorld);
+    const [axis, , dir] = MOVES[f]; const ang = dir * (sfx ? -1 : 1) * 0.01;
+    const ax = new THREE.Vector3(); ax[axis] = 1;
+    const moved = pos.clone().applyAxisAngle(ax, ang).sub(pos).normalize();
+    out.push(m + ':' + (moved.dot(tip) > 0.9 ? 'ok' : 'WRONG'));
+  }
+  return out.join(' ');
+}));
 await b.close();
