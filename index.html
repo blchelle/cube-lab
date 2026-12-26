@@ -32,6 +32,7 @@
   .pad button { padding:5px 0; font-family:ui-monospace, Menlo, monospace; }
   .grow { flex:1; }
   label { color:var(--muted); font-size:13px; display:flex; gap:6px; align-items:center; }
+  .hl { display:flex; flex-wrap:wrap; gap:6px; }
   .hint { position:absolute; left:12px; bottom:10px; color:var(--muted); font-size:12px; pointer-events:none; }
   ul { padding-left:20px; }
   @media (max-width: 800px) { body { grid-template-columns:1fr; grid-template-rows:auto 1fr; height:auto; } main { height:85vh; } aside { border-right:0; } }
@@ -78,9 +79,15 @@ const LESSONS = [
     <h2>How the cube works</h2>
     <ul>
       <li><b>Centers</b> never move relative to each other. The center tells you what color that face will be.</li>
-      <li><b>Edges</b> have 2 stickers, <b>corners</b> have 3. You solve pieces, not stickers.</li>
+      <li><b>Edges</b> have 2 stickers, <b>corners</b> have 3.</li>
+      <li><b>You solve pieces, not stickers.</b> A piece's stickers always travel together. Placing a piece means putting it between the centers that match <i>all</i> of its colors. Getting one color onto the right face isn't enough.</li>
       <li>We hold the cube with <b>yellow on top</b> and <b>green in front</b> (orange is on the right).</li>
     </ul>
+    <p>Highlight some pieces, then turn faces with the buttons below the cube. A highlighted piece moves around, but its stickers never split up.</p>
+    <div class="hl">
+      <button data-hl="centers">Centers</button><button data-hl="edges">Edges</button><button data-hl="corners">Corners</button>
+      <button data-hl="edge">White-green edge</button><button data-hl="corner">White-green-orange corner</button><button data-hl="">Show all</button>
+    </div>
     <h2>Move notation</h2>
     <p>Each letter turns one face <b>clockwise, as if you were looking straight at that face</b>:</p>
     <p><code>R</code> right · <code>L</code> left · <code>U</code> up · <code>D</code> down · <code>F</code> front · <code>B</code> back</p>
@@ -208,13 +215,38 @@ function build() {
     c.userData.home = c.position.clone();
     for (const [f, n] of Object.entries(FACES)) {
       if (n[0] * x + n[1] * y + n[2] * z !== 1) continue;
-      const s = new THREE.Mesh(stickerGeo, stickerMat[f]);
+      const s = new THREE.Mesh(stickerGeo, stickerMat[f].clone());
       s.position.set(n[0] * 0.481, n[1] * 0.481, n[2] * 0.481);
       if (n[0]) s.rotation.y = Math.PI / 2;
       if (n[1]) s.rotation.x = Math.PI / 2;
       c.add(s);
     }
     cube.add(c);
+  }
+  highlight(hl);
+}
+
+let hl = '';
+const dimBox = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.08 });
+const kind = h => Math.abs(h.x) + Math.abs(h.y) + Math.abs(h.z);
+const HL = {
+  centers: h => kind(h) === 1,
+  edges: h => kind(h) === 2,
+  corners: h => kind(h) === 3,
+  edge: h => h.equals(new THREE.Vector3(0, -1, 1)),
+  corner: h => h.equals(new THREE.Vector3(1, -1, 1)),
+};
+// only call when no turn is in flight (pivot groups have no home)
+function highlight(mode) {
+  hl = mode;
+  for (const c of cube.children) {
+    const on = !mode || HL[mode](c.userData.home);
+    c.material = on ? boxMat : dimBox;
+    for (const s of c.children) {
+      s.material.transparent = !on;
+      s.material.opacity = on ? 1 : 0.12;
+      s.material.needsUpdate = true;
+    }
   }
 }
 
@@ -316,6 +348,8 @@ function show(k) {
   const L = LESSONS[k];
   lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg" data-alg="${a.alg}"><b>${a.name}</b><code>${a.alg}</code></div>`).join('');
   lessonEl.querySelectorAll('.alg').forEach(el => el.onclick = () => load(el.dataset.alg));
+  lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
+  enqueue(() => highlight(''));
   if (L.algs[0]) load(L.algs[0].alg);
   location.hash = k;
 }

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-const b = await chromium.launch({  args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME,  args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 1300, height: 800 } });
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type()==='error' && errs.push(m.text()));
 await p.goto('http://localhost:8765/#2'); await p.waitForFunction(() => window.cubeTest);
