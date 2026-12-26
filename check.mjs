@@ -8,10 +8,11 @@ const res = await p.evaluate(async () => {
   const out = [];
   // each demo starts with its step undone and ends with that step (and every earlier one) done
   for (const [k, L] of cubeTest.LESSONS.entries()) for (const a of L.algs) {
-    cubeTest.load(a.alg, [], cubeTest.background(k)); await cubeTest.queue;
-    const before = k ? !cubeTest.goalMet(k) : !cubeSolved();
+    cubeTest.load(a.alg, [], cubeTest.bgFor(k)); await cubeTest.queue;
+    const before = k ? !cubeTest.reached(k) : !cubeSolved();
     for (const t of cubeTest.parse(a.alg)) await cubeTest.turn(t, 0);
-    out.push([a.name, before, k ? cubeTest.goalMet(k) && (k === 7 || !cubeTest.goalMet(7)) : cubeSolved()]);
+    const full = k === 7 || L.title === '2-look PLL';
+    out.push([a.name, before, k ? cubeTest.reached(k) && (full || !cubeTest.goalMet(7)) : cubeSolved()]);
   }
   return out;
 });
@@ -33,11 +34,13 @@ console.log(await p.evaluate(() => {
 // practice: setup has earlier steps done and this one not; its solution completes the step
 console.log(await p.evaluate(async () => {
   const out = [];
-  for (let k = 1; k <= 7; k++) for (let n = 0; n < 8; n++) {
+  // advanced lessons: [index, what must already be done]
+  const pre = { 10: () => cubeTest.goalMet(1), 11: () => cubeTest.goalMet(4), 12: () => cubeTest.reached(11) };
+  for (const k of [1, 2, 3, 4, 5, 6, 7, 10, 11, 12]) for (let n = 0; n < 8; n++) {
     cubeTest.startPractice(k); await cubeTest.queue;
-    const before = cubeTest.goalMet(k - 1) && !cubeTest.goalMet(k);
+    const before = (pre[k] ? pre[k]() : cubeTest.goalMet(k - 1)) && !cubeTest.reached(k);
     for (const t of cubeTest.parse(cubeTest.practiceSol)) await cubeTest.turn(t, 0);
-    if (!before || !cubeTest.goalMet(k)) out.push(`lesson ${k} FAIL: ${cubeTest.practiceSol}`);
+    if (!before || !cubeTest.reached(k)) out.push(`lesson ${k} FAIL: ${cubeTest.practiceSol}`);
   }
   return out.length ? out.join('\n') : 'practice: all ok';
 }));

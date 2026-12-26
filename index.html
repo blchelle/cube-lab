@@ -19,7 +19,7 @@
   ::selection { background:var(--accent); color:#111; }
   * { scrollbar-width:thin; scrollbar-color:var(--line2) transparent; }
   body { margin:0; font:15px/1.6 system-ui, sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:minmax(320px,460px) 1fr; grid-template-rows:auto minmax(0,1fr); height:100vh; }
-  header { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:10px 28px; padding:14px 22px; background:var(--panel); }
+  header { grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:center; gap:10px 24px; padding:10px 20px; background:var(--panel); }
   .brand { display:flex; align-items:center; gap:12px; }
   .logo { display:grid; grid-template-columns:repeat(3, 11px); gap:2px; padding:3px; background:#000; border-radius:6px; transform:rotate(-8deg); box-shadow:0 4px 14px rgba(255,213,0,.15); }
   .logo i { width:11px; height:11px; border-radius:2px; }
@@ -38,15 +38,15 @@
   h2::before { content:''; width:10px; height:10px; border-radius:3px; background:var(--accent); flex:none; box-shadow:0 0 0 3px rgba(255,213,0,.15); }
   #lesson > h2:first-child { margin-top:4px; }
   .sub { color:var(--muted); margin:0 0 14px; font-size:13px; }
-  nav { display:flex; flex-wrap:wrap; gap:6px 18px; flex:1; }
+  nav { display:flex; flex-wrap:wrap; gap:6px 14px; flex:1; }
   .navGroup { display:flex; flex-direction:column; gap:3px; }
-  .navGroup > div { display:flex; flex-wrap:wrap; gap:6px; }
-  .navGroup.tools { margin-left:auto; padding-left:18px; border-left:1px solid var(--line); }
+  .navGroup > div { display:flex; flex-wrap:wrap; gap:2px; }
+  .navGroup.tools { margin-left:auto; padding-left:14px; border-left:1px solid var(--line); }
   .navLabel { font:600 10px var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); padding-left:8px; }
-  nav button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:5px 8px 6px; font:500 12px var(--display); min-width:76px; background:transparent; border-color:transparent; color:var(--muted); }
+  nav button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 4px 5px; font:500 11px var(--display); min-width:64px; background:transparent; border-color:transparent; color:var(--muted); }
   nav button:hover { background:var(--panel2); border-color:var(--line); color:var(--text); }
   nav button.on { background:var(--panel2); color:var(--text); border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,213,0,.12), 0 6px 18px rgba(0,0,0,.35); }
-  nav img { width:52px; height:52px; transition:transform .15s; }
+  nav img { width:44px; height:44px; transition:transform .15s; }
   nav button:hover img, nav button.on img { transform:translateY(-2px) scale(1.04); }
   button { font:500 14px var(--display); color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:9px; padding:7px 12px; cursor:pointer; transition:border-color .12s, background .12s, transform .08s; }
   button:hover { border-color:var(--line2); background:#1f2430; }
@@ -108,7 +108,7 @@
     <div class="logo" aria-hidden="true"><i style="background:var(--U)"></i><i style="background:var(--R)"></i><i style="background:var(--F)"></i><i style="background:var(--F)"></i><i style="background:var(--U)"></i><i style="background:var(--B)"></i><i style="background:var(--L)"></i><i style="background:var(--D)"></i><i style="background:var(--U)"></i></div>
     <div>
       <h1>Cube Lab</h1>
-      <p class="sub">Learn the beginner layer-by-layer method.</p>
+      <p class="sub">Learn to solve the 3×3 cube, from beginner to advanced.</p>
     </div>
   </div>
   <nav id="nav"></nav>
@@ -148,6 +148,21 @@ const MOVES = { R:['x',1,-1], L:['x',-1,1], U:['y',1,-1], D:['y',-1,1], F:['z',1
 function topFace(yellow) {
   const cells = [...Array(9)].map((_, k) => `<rect x="${k % 3 * 20 + 2}" y="${Math.floor(k / 3) * 20 + 2}" width="17" height="17" rx="3" fill="${yellow.includes(k) ? '#ffd500' : '#4a505c'}"/>`);
   return `<svg viewBox="0 0 64 64" width="64" height="64" role="img"><rect width="64" height="64" rx="6" fill="#111"/>${cells.join('')}</svg>`;
+}
+// top layer at the start of a case, seen from above (back at the top), with the side stickers around it
+const LL_COLORS = { U:'#ffd500', D:'#ffffff', F:'#009b48', B:'#0046ad', R:'#ff5800', L:'#b71234' };
+function caseFace(alg, mode) {
+  const inv = m => m[1] === '2' ? m : m[1] === "'" ? m[0] : m + "'";
+  const st = alg.split(' ').reverse().map(inv).reduce(moveState, SOLVED);
+  const cells = SLOTS.map((sl, i) => [sl, st[i]]).filter(([sl]) => sl.p[1] === 1).map(([{ p, n }, c]) => {
+    const fill = mode === 'oll' ? (c === 'U' ? LL_COLORS.U : '#4a505c') : LL_COLORS[c];
+    const col = p[0] + 1, row = p[2] + 1;
+    const [x, y, w, h] = n[1] ? [8 + col * 16, 8 + row * 16, 14, 14]
+      : n[2] ? [8 + col * 16, n[2] > 0 ? 57 : 1, 14, 5]
+      : [n[0] > 0 ? 57 : 1, 8 + row * 16, 5, 14];
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${fill}"/>`;
+  });
+  return `<svg viewBox="0 0 64 64" width="72" height="72" role="img"><rect width="64" height="64" rx="6" fill="#111"/>${cells.join('')}</svg>`;
 }
 // a walkthrough is a list of [moves, what that group of moves accomplishes]
 const steps = (...groups) => ({ alg: groups.map(g => g[0]).join(' '), why: groups.flatMap(([m, w]) => m.split(' ').map(() => w)) });
@@ -407,6 +422,97 @@ const LESSONS = [
     <p>Pick a color, then click squares to paint them.</p>
     <div id="solver"></div>`,
     algs: [] },
+  { title: 'F2L', adv: true, goal: ['Solve the first two layers: each white corner goes in together with its middle edge.', () => goalMet(3)],
+    bg: () => background(3), body: `
+    <h2>Goal: corner and edge in one go</h2>
+    <p>In the beginner method you put in a white corner (lesson 2), then its middle edge (lesson 3). <b>F2L</b> ("first two layers") does both at once: join the corner and its edge into a <b>pair</b> in the top layer, then put the pair into its slot. It takes about 7 moves per slot instead of 15 to 20, and there's nothing to memorize, just one idea.</p>
+
+    <h2>The idea: open, move, close</h2>
+    <ol>
+      <li><b>Open:</b> <code>R</code> (or <code>F'</code>) lifts the front-right slot up into the top layer.</li>
+      <li><b>Move:</b> turn <code>U</code>. That moves the top pieces, but not the slot you lifted.</li>
+      <li><b>Close:</b> <code>R'</code> (or <code>F</code>) brings the slot back down, carrying whatever you parked over it.</li>
+    </ol>
+    <p>Only <code>U</code> turns happen while the slot is open, so the rest of the first two layers always comes back untouched. You can also use it to join a pair: open the slot so the corner swings next to its edge, then close.</p>
+
+    <h2>Steps for each slot</h2>
+    <ol>
+      <li>Make the white cross first (lesson 1).</li>
+      <li>Find a white corner in the top layer, and its edge: the one with the corner's two side colors.</li>
+      <li>Press <code>y</code> until the corner's slot is at the front-right. Turn <code>U</code> until the corner sits right above it.</li>
+      <li>Match a case below. The two basic inserts are the goal; every other case sets one of them up.</li>
+    </ol>
+    <p><b>Piece stuck in the wrong slot?</b> Hold that slot at the front-right and do <code>R U R'</code> to lift it out, then start over.</p>
+    <p>Click a case to watch it. Watch where the pair forms: that's the part to learn.</p>`,
+    algs: [
+      { name:"Basic: white facing right, edge at the back", ...steps(["R", "Open: R lifts the slot and swings the corner to the back, right next to its edge. They join into a pair."], ["U", "Move: carry the pair over the open slot."], ["R'", "Close: the slot comes back down with the pair inside."]) },
+      { name:"Basic: white facing front, edge on the left", ...steps(["F'", "Open: F' lifts the slot and swings the corner to the left, right next to its edge. They join into a pair."], ["U'", "Move: carry the pair over the open slot."], ["F", "Close: the slot comes back down with the pair inside."]) },
+      { name:"Already paired, on the right", ...steps(["U", "The corner and edge are already joined above the slot. Move the pair out of the way first, so opening the slot doesn't break it."], ["R", "Open: R lifts the slot."], ["U'", "Move: bring the pair back, over the open slot."], ["R'", "Close: the slot comes back down with the pair inside."]) },
+      { name:"Already paired, in front", ...steps(["U'", "The corner and edge are already joined above the slot. Move the pair out of the way first, so opening the slot doesn't break it."], ["F'", "Open: F' lifts the slot."], ["U", "Move: bring the pair back, over the open slot."], ["F", "Close: the slot comes back down with the pair inside."]) },
+      { name:"Split up: corner and edge apart", ...steps(["U' R U R'", "Pair up: the slot opens and closes once, and the corner lands right next to its edge at the back. Nothing else changes."], ["U2", "Move the pair to the front, away from the slot."], ["R U' R'", "Insert: open the slot, bring the pair over it, close."]) },
+      { name:"White facing up", ...steps(["R U2 R'", "White facing up can't join its edge directly. Open the slot, spin the top halfway, close: the corner comes back turned, white facing sideways."], ["U'", "Now it's the first basic case: white facing right above the slot, edge at the back."], ["R U R'", "Basic insert: open (the pair joins), move, close."]) },
+    ] },
+
+  { title: '2-look OLL', adv: true, goal: ['Make the whole top yellow (the first two layers stay solved).', () => goalMet(4) && pieceStates().filter(p => p.home.y === 1).every(p => p.up)],
+    // demos end with the top yellow but a T-perm still to do
+    bg: () => parse("R U R' U' R' F R2 U' R' U' R U R' F'"), body: `
+    <h2>Goal: the whole top yellow, in two steps</h2>
+    <p>The beginner method turns the top yellow with the cross (lesson 4), then one corner at a time with <code>R' D' R D</code> (lesson 7). <b>2-look OLL</b> ("orient the last layer") keeps the cross, then twists <b>all the corners with one algorithm</b>. There are 7 cases.</p>
+
+    <h2>1. Make the yellow cross</h2>
+    <p>Same as lesson 4.</p>
+
+    <h2>2. Match the corners to a picture</h2>
+    <p class="sub">The top face seen from above, back at the top. The strips around it are the top layer's side stickers: yellow shows where a corner's yellow is facing.</p>
+    <div class="shapes"><figure>${caseFace("R U R' U R U2 R'", 'oll')}<figcaption>Sune<br>1 corner up</figcaption></figure><figure>${caseFace("R U2 R' U' R U' R'", 'oll')}<figcaption>Antisune<br>1 corner up</figcaption></figure><figure>${caseFace("F R U R' U' R U R' U' R U R' U' F'", 'oll')}<figcaption>H<br>0 corners up</figcaption></figure><figure>${caseFace("R U2 R2 U' R2 U' R2 U2 R", 'oll')}<figcaption>Pi<br>0 corners up</figcaption></figure><figure>${caseFace("R2 D R' U2 R D' R' U2 R'", 'oll')}<figcaption>Headlights<br>2 corners up</figcaption></figure><figure>${caseFace("L F R' F' L' F R F'", 'oll')}<figcaption>T<br>2 corners up</figcaption></figure><figure>${caseFace("R' F R B' R' F' R B", 'oll')}<figcaption>Bowtie<br>2 corners up</figcaption></figure></div>
+    <ol>
+      <li>Count the corners with yellow on top: 0, 1 or 2.</li>
+      <li>Turn <code>U</code> until your top matches one of the pictures for that count exactly, side stickers included.</li>
+      <li>Do its algorithm. The whole top turns yellow, and the first two layers come back solved.</li>
+    </ol>
+    <p>The sides of the top layer will be mixed up. That's step 3 (2-look PLL).</p>
+    <p>Click a case to watch it.</p>`,
+    algs: [
+      { name:"Sune (1 corner up)", ...steps(["R U R'", "Lift the right side, turn the top, put it back."], ["U", "Turn the top."], ["R U2 R'", "Lift it again, turn the top twice, put it back. Each lift-and-return leaves the first two layers alone while the top corners twist."]) },
+      { name:"Antisune (1 corner up)", ...steps(["R U2 R'", "Lift the right side, turn the top twice, put it back."], ["U'", "Turn the top back."], ["R U' R'", "Lift, turn the top back, put it back. This is Sune done backwards, so the corners twist the other way."]) },
+      { name:"H (0 corners up)", ...steps(["F", "Out of the way: tip the front face."], ...passes("R U R' U'", 3, "the move from lesson 2. Three times in a row twists all four corners.", "the corners are twisted; now close it."), ["F'", "Put it back: undo F. The first two layers return, and the whole top is yellow."]) },
+      { name:"Pi (0 corners up)", ...steps(["R U2", "Remember it in three chunks. Chunk 1: R U2."], ["R2 U' R2 U' R2", "Chunk 2: half turns of the right side with U' between them."], ["U2 R", "Chunk 3: U2 R. All four corners twist up."]) },
+      { name:"Headlights (2 corners up)", ...steps(["R2 D", "Chunk 1: R2 D. The D turn moves the bottom out of the way."], ["R' U2 R", "Chunk 2: R' U2 R twists the top corners while the bottom is out of the way."], ["D' R' U2 R'", "Chunk 3: D' undoes the D, and R' U2 R' finishes. The first two layers come back."]) },
+      { name:"T (2 corners up)", ...steps(["L", "Move A: turn the left side."], ["F R' F'", "Move B: an R' turn wrapped in F and F'. It shares just a few pieces with move A."], ["L'", "Undo move A."], ["F R F'", "Undo move B. Only the pieces where A and B overlapped stay changed: two top corners twist up."]) },
+      { name:"Bowtie (2 corners up)", ...steps(["R' F R", "Move A: an F turn wrapped in R' and R."], ["B'", "Move B: turn the back."], ["R' F' R", "Undo move A."], ["B", "Undo move B. Only the pieces where A and B overlapped stay changed: two top corners twist up."]) },
+    ] },
+
+  { title: '2-look PLL', adv: true, goal: ['Solve the cube: move every top piece to its place.', () => goalMet(7)],
+    bg: () => [], body: `
+    <h2>Goal: finish with two algorithms</h2>
+    <p>The whole top is yellow; only the side colors of the top layer are mixed. The beginner method places the edges (lesson 5), then the corners (lessons 6 and 7). <b>2-look PLL</b> ("permute the last layer") does <b>corners first, then edges</b>, one algorithm each.</p>
+    <p class="sub">The pictures show the top layer from above, with the side colors around it.</p>
+    <div class="shapes"><figure>${caseFace("R U R' U' R' F R2 U' R' U' R U R' F'", 'pll')}<figcaption>T-perm</figcaption></figure><figure>${caseFace("F R U' R' U' R U R' F' R U R' U' R' F R F'", 'pll')}<figcaption>Y-perm</figcaption></figure><figure>${caseFace("R U' R U R U R U' R' U' R2", 'pll')}<figcaption>Ua</figcaption></figure><figure>${caseFace("R2 U R U R' U' R' U' R' U R'", 'pll')}<figcaption>Ub</figcaption></figure><figure>${caseFace("R2 U2 R U2 R2 U2 R2 U2 R U2 R2", 'pll')}<figcaption>H</figcaption></figure><figure>${caseFace("R U R' U R' U' R' U R U' R' U' R2 U R U2", 'pll')}<figcaption>Z</figcaption></figure></div>
+
+    <h2>1. Corners: look for headlights</h2>
+    <p><b>Headlights</b> are two corners on the same side whose side colors match each other.</p>
+    <ul>
+      <li><b>Headlights on every side:</b> the corners are already right. Go to step 2.</li>
+      <li><b>Headlights on one side:</b> turn <code>U</code> until they're on the <b>left</b>, then do the <b>T-perm</b>.</li>
+      <li><b>No headlights:</b> do the <b>Y-perm</b> from any angle.</li>
+    </ul>
+    <p>Then turn <code>U</code> until the corners match the side centers.</p>
+
+    <h2>2. Edges: look for a solved side</h2>
+    <ul>
+      <li><b>One side fully solved:</b> press <code>y</code> until it's at the back. If the front edge's color matches the <b>right</b> center, do <b>Ua</b>. If it matches the <b>left</b> center, do <b>Ub</b>.</li>
+      <li><b>No side solved:</b> if the front edge matches the <b>back</b> center, do <b>H</b>. Otherwise press <code>y</code> until the front edge matches the <b>right</b> center, then do <b>Z</b>.</li>
+      <li><b>Every side solved:</b> you're done!</li>
+    </ul>
+    <p>Click a case to watch it.</p>`,
+    algs: [
+      { name:"T-perm: headlights on the left", ...steps(["R U R' U'", "Chunk 1: the move from lesson 2."], ["R' F R2 U' R'", "Chunk 2: R' F R2 U' R'."], ["U' R U R' F'", "Chunk 3: U' R U R' F'. The two right corners swap (and the left and right edges, which step 2 fixes anyway)."]) },
+      { name:"Y-perm: no headlights", ...steps(["F R U' R' U' R U R' F'", "Part 1: F to open, a run of right and top turns, then F' to close."], ["R U R' U' R' F R F'", "Part 2: R U R' U', then R' F R F'. Two diagonal corners swap."]) },
+      { name:"Ua: front edge belongs on the right", ...steps(["R U'", "Start: R U'."], ["R U R U R U'", "Then R U, R U, R U'."], ["R' U' R2", "Finish: R' U' R2. Three edges cycle around; the corners stay put."]) },
+      { name:"Ub: front edge belongs on the left", ...steps(["R2 U", "Start: R2 U."], ["R U R' U'", "Then R U R' U', the move from lesson 2."], ["R' U' R' U R'", "Finish: R' U' R' U R'. This is Ua backwards, so the three edges cycle the other way."]) },
+      { name:"H: opposite edges swap", ...steps(["R2 U2 R U2 R2", "First half: R2 U2 R U2 R2."], ["U2", "Turn the top halfway."], ["R2 U2 R U2 R2", "Second half: the same five moves again. Front and back swap, and so do left and right."]) },
+      { name:"Z: neighboring edges swap", ...steps(["R U R' U R' U' R' U", "Part 1: R U R' U, then R' U' R' U."], ["R U' R' U' R2 U R", "Part 2: R U' R' U', then R2 U R."], ["U2", "Turn the top halfway so the corners line up again. Two pairs of neighboring edges have swapped."]) },
+    ] },
 ];
 
 // --- scene ---
@@ -632,7 +738,7 @@ function pieceStates() {
     const pos = c.position.clone().applyQuaternion(undo).round();
     const q = undo.clone().multiply(c.quaternion);
     const home = c.userData.home;
-    return { home, placed: pos.equals(home), solved: pos.equals(home) && q.angleTo(I) < 1e-3, up: Y.clone().applyQuaternion(q).y > 0.9 };
+    return { home, placed: pos.equals(home), solved: pos.equals(home) && (kind(home) < 2 || q.angleTo(I) < 1e-3), up: Y.clone().applyQuaternion(q).y > 0.9 };
   });
 }
 const every = (S, pick, test) => S.filter(p => pick(p.home)).every(test);
@@ -647,6 +753,10 @@ const GOALS = [
   ['Twist the yellow corners and finish the cube!', S => S.every(p => p.solved)],
 ];
 const goalMet = k => { const S = pieceStates(); return GOALS.slice(1, k + 1).every(([, ok]) => ok(S)); };
+// advanced lessons carry their own goal and demo background
+const goalOf = k => LESSONS[k].goal || GOALS[k];
+const reached = k => LESSONS[k].goal ? LESSONS[k].goal[1]() : goalMet(k);
+const bgFor = k => LESSONS[k].bg ? LESSONS[k].bg() : background(k);
 
 // a practice case is the lesson's own algorithms, each wrapped in a random y and U turn;
 // the setup is its inverse, so the solution always uses exactly what the lesson taught
@@ -690,26 +800,26 @@ function startPractice(k) {
   enqueue(async () => {
     for (let tries = 0; tries < 50; tries++) {
       practiceSol = practiceSolution(k);
-      practiceBg = background(k);
+      practiceBg = bgFor(k);
       build();
       for (const t of practiceBg) await turn(t, 0);
       for (const t of parse(practiceSol).reverse()) await turn(invert(t), 0);
-      if (!goalMet(k)) break;
+      if (!reached(k)) break;
     }
     practiceK = k;
     practiceMoves = 0;
     tokens = [];
     current = null;
     showStep();
-    caption.innerHTML = `<b>Practice:</b> ${GOALS[k][0]}<i>Use the move buttons or keys (y turns the whole cube). Stuck? Hit “Show solution”.</i>`;
+    caption.innerHTML = `<b>Practice:</b> ${goalOf(k)[0]}<i>Use the move buttons or keys (y turns the whole cube). Stuck? Hit “Show solution”.</i>`;
   });
 }
 function checkPractice() {
   if (!practiceK) return;
   practiceMoves++;
-  caption.innerHTML = goalMet(practiceK)
+  caption.innerHTML = reached(practiceK)
     ? `<b>Nice — step complete in ${practiceMoves} moves!</b><i>Try another setup, or move on to the next lesson.</i>`
-    : `<b>Practice:</b> ${GOALS[practiceK][0]}<i>${practiceMoves} moves so far.</i>`;
+    : `<b>Practice:</b> ${goalOf(practiceK)[0]}<i>${practiceMoves} moves so far.</i>`;
 }
 
 document.getElementById('next').onclick = next;
@@ -813,24 +923,24 @@ function watch(alg) {
 // --- lessons ---
 const nav = document.getElementById('nav'), lessonEl = document.getElementById('lesson');
 function show(k) {
-  nav.querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === k));
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
   const L = LESSONS[k];
   practiceSol = '';
   const ins = INSIGHTS[k];
   lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg"><b>${a.name}</b><code>${a.alg}</code></div>`).join('')
     + (ins ? `<h2>Why it works</h2>${ins.html}${ins.watch.length ? '<p class="sub">Watch what it changes, starting from a solved cube:</p>' : ''}`
       + ins.watch.map(w => `<div class="alg watch"><b>${w.name}</b><code>${w.alg}</code></div>`).join('') : '')
-    + (GOALS[k] ? `<h2>Practice</h2><p>${GOALS[k][0]}</p><div class="hl"><button data-practice>New practice setup</button><button data-solution>Show solution</button></div>
+    + (goalOf(k) ? `<h2>Practice</h2><p>${goalOf(k)[0]}</p><div class="hl"><button data-practice>New practice setup</button><button data-solution>Show solution</button></div>
       <p class="sub">Every setup is new. Solve it with the move buttons, or copy it onto your real cube.</p>` : '')
-    + (L.tool ? '' : `<div class="lessonNav">${k ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}<button data-go="1">${LESSONS[k + 1].tool ? 'Done! Go practice ›' : 'Next lesson ›'}</button></div>`);
+    + (L.tool ? '' : `<div class="lessonNav">${k && !LESSONS[k - 1].tool ? '<button data-go="-1">‹ Previous lesson</button>' : '<span></span>'}${LESSONS[k + 1] ? `<button data-go="1">${LESSONS[k + 1].tool ? 'Done! Go practice ›' : 'Next lesson ›'}</button>` : ''}</div>`);
   lessonEl.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { show(k + +el.dataset.go); lessonEl.parentElement.scrollTop = 0; });
   lessonEl.querySelector('[data-practice]')?.addEventListener('click', () => startPractice(k));
   lessonEl.querySelector('[data-solution]')?.addEventListener('click', () => practiceSol && load(practiceSol, [], practiceBg));
-  lessonEl.querySelectorAll('.alg:not(.watch)').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why, background(k)));
+  lessonEl.querySelectorAll('.alg:not(.watch)').forEach((el, j) => el.onclick = () => load(L.algs[j].alg, L.algs[j].why, bgFor(k)));
   lessonEl.querySelectorAll('.watch').forEach((el, j) => el.onclick = () => watch(ins.watch[j].alg));
   lessonEl.querySelectorAll('[data-hl]').forEach(el => el.onclick = () => enqueue(() => highlight(el.dataset.hl)));
   enqueue(() => highlight(''));
-  if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why, background(k));
+  if (L.algs[0]) load(L.algs[0].alg, L.algs[0].why, bgFor(k));
   if (L.solver) renderSolver();
   if (!L.solver) location.hash = k;
 }
@@ -917,6 +1027,9 @@ const ICONS = [
   ['above', SOLVED],
   ['above', after("R U F' L2 D B' R2 U' F L' D2 B U2 R'")],
   ['net'],
+  ['above', mask(p => size(p) === 1 || p[1] <= 0)],
+  ['above', mask((p, n) => size(p) === 1 || p[1] <= 0 || n[1] === 1)],
+  ['above', after(parse(LESSONS[12].algs[0].alg).reverse().map(invert).join(' '))],
 ];
 function iconImages() {
   const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -953,13 +1066,14 @@ function iconImages() {
 }
 const icons = iconImages();
 const navGroup = (label, cls) => nav.appendChild(Object.assign(document.createElement('div'), { className: 'navGroup ' + cls, innerHTML: `<span class="navLabel">${label}</span><div></div>` })).lastChild;
-const lessonsNav = navGroup('Lessons', ''), toolsNav = navGroup('Tools', 'tools');
+const lessonsNav = navGroup('Lessons', ''), advNav = navGroup('Advanced', ''), toolsNav = navGroup('Tools', 'tools');
 LESSONS.forEach((L, k) => {
   const b = document.createElement('button');
   b.innerHTML = `<img src="${icons[k]}" alt="">${L.title.split(' · ').pop()}`;
   b.title = L.title;
+  b.dataset.k = k;
   b.onclick = () => show(k);
-  (L.tool ? toolsNav : lessonsNav).appendChild(b);
+  (L.tool ? toolsNav : L.adv ? advNav : lessonsNav).appendChild(b);
 });
 
 build();
@@ -979,7 +1093,7 @@ renderer.setAnimationLoop(() => {
 });
 
 window.cubeSolved = () => cube.children.every(c => c.quaternion.angleTo(new THREE.Quaternion()) < 1e-6 && c.position.clone().round().equals(c.userData.home));
-window.cubeTest = { load, play, watch, INSIGHTS, get hl() { return hl; }, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS };
+window.cubeTest = { load, play, watch, INSIGHTS, get hl() { return hl; }, background, readCube, get tokens() { return tokens; }, turn, parse, startPractice, goalMet, get practiceSol() { return practiceSol; }, preview, head, THREE, MOVES, get queue() { return queue; }, LESSONS, reached, bgFor };
 </script>
 </body>
 </html>
