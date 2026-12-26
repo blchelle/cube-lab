@@ -488,8 +488,20 @@ outline.hiddenEdgeColor.set(0x000000);
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(outline);
 composer.addPass(new OutputPass());
-function paint(isOn) {
-  const sel = cube.children.filter(isOn);
+// highlighted pieces also pop out a little: along the turning axis for a layer, straight out for single pieces
+const LIFT = 0.07;
+function animateLift() {
+  for (const c of cube.children) {
+    if (!c.userData.home) continue;
+    const base = c.position.clone().round(), l = c.userData.lift;
+    const target = !l ? new THREE.Vector3() : (l === 'out' ? base.clone() : l.clone()).multiplyScalar(LIFT);
+    c.userData.cur = (c.userData.cur || new THREE.Vector3()).lerp(target, 0.18);
+    c.position.copy(base).add(c.userData.cur);
+  }
+}
+function paint(isOn, dir = 'out') {
+  const sel = cube.children.filter(isOn), some = sel.length < cube.children.length;
+  for (const c of cube.children) c.userData.lift = some && sel.includes(c) ? dir : null;
   outline.selectedObjects = sel.length < cube.children.length ? sel.flatMap(c => c.children.map(s => s.userData.glow)) : [];
   for (const g of glows.children) g.visible = outline.selectedObjects.includes(g);
 }
@@ -515,7 +527,7 @@ function preview(move, why, part = '') {
     return;
   }
   const [axis, layer, dir] = MOVES[move[0]];
-  paint(c => layer === null || Math.round(c.position[axis]) === layer);
+  paint(c => layer === null || Math.round(c.position[axis]) === layer, new THREE.Vector3().setComponent('xyz'.indexOf(axis), layer ?? 0));
   arrow.visible = true;
   arrow.rotation.set(0, 0, 0);
   arrow.position.set(0, 0, 0);
@@ -994,6 +1006,7 @@ const ro = new ResizeObserver(() => {
 });
 ro.observe(view);
 renderer.setAnimationLoop(() => {
+  animateLift();
   controls.update();
   cube.updateMatrixWorld();
   for (const g of glows.children) g.matrixWorld.copy(g.userData.s.matrixWorld);
