@@ -399,21 +399,26 @@ async function stepForward() {
   i++;
   showStep();
 }
-const next = () => enqueue(async () => { if (i < tokens.length) await stepForward(); });
-const prev = () => enqueue(async () => {
+const pause = () => { runId++; setPlaying(false); };
+const next = () => pause() || enqueue(async () => { if (i < tokens.length) await stepForward(); });
+const prev = () => pause() || enqueue(async () => {
   if (i === 0) return;
   i--;
   preview(invert(tokens[i]));
   await turn(invert(tokens[i]), speed());
   showStep();
 });
+const playBtn = document.getElementById('play');
+let playing = false;
+const setPlaying = on => { playing = on; playBtn.textContent = on ? '⏸ Pause' : '▶ Play'; };
 const play = () => enqueue(async () => {
   const id = runId;
-  while (i < tokens.length) {
+  setPlaying(true);
+  while (i < tokens.length && id === runId) {
     for (let t = 0; t < Math.max(600, speed() * 3) && id === runId; t += 50) await wait(50);
-    if (id !== runId) return;
-    await stepForward();
+    if (id === runId) await stepForward();
   }
+  if (id === runId) setPlaying(false);
 });
 const free = m => (runId++, enqueue(async () => {
   tokens = [];
@@ -509,7 +514,7 @@ function checkPractice() {
 
 document.getElementById('next').onclick = next;
 document.getElementById('prev').onclick = prev;
-document.getElementById('play').onclick = play;
+playBtn.onclick = () => playing ? pause() : play();
 document.getElementById('replay').onclick = () => current && load(...current);
 document.getElementById('reset').onclick = () => ++runId && enqueue(() => { build(); tokens = []; practiceK = null; showStep(); });
 document.getElementById('resetView').onclick = resetView;
