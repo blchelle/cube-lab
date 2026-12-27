@@ -95,6 +95,14 @@
   .shapes { display:flex; gap:12px; flex-wrap:wrap; }
   .shapes figure { margin:0; text-align:center; font-size:12px; color:var(--muted); }
   .hl { display:flex; flex-wrap:wrap; gap:6px; }
+  .legend { position:absolute; left:14px; top:12px; z-index:1; display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; color:var(--muted); background:rgba(10,12,17,.7); padding:5px 12px; border-radius:20px; border:1px solid var(--line); pointer-events:none; }
+  .legend[hidden] { display:none; }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .legend i { width:12px; height:12px; border-radius:3px; }
+  .legend .mv { background:#e8590c; box-shadow:inset 0 0 0 2px #111; }
+  .legend .gh { background:rgba(59,91,219,.35); border:1.5px dashed #5c7cfa; animation:pulse 1.6s ease-in-out infinite; }
+  .legend .kp { background:#e8590c; opacity:.4; }
+  @keyframes pulse { 50% { opacity:.4; } }
   .hint { position:absolute; left:14px; bottom:12px; color:var(--muted); font-size:12px; pointer-events:none; z-index:1; background:rgba(10,12,17,.7); padding:4px 10px; border-radius:20px; border:1px solid var(--line); }
   @media (max-width: 800px) { body { grid-template-columns:1fr; grid-template-rows:auto auto 1fr; height:auto; } main { height:85vh; } aside { border-right:0; } }
 </style>
@@ -117,7 +125,7 @@
   <div id="lesson"></div>
 </aside>
 <main>
-  <div id="view"><div class="hint">Drag to look around · keys U D L R F B (Y turns the whole cube · Shift = counter-clockwise)</div></div>
+  <div id="view"><div id="legend" class="legend" hidden><span><i class="mv"></i>Moving into place</span><span><i class="gh"></i>Where it goes</span><span><i class="kp"></i>Solved: keep it safe</span></div><div class="hint">Drag to look around · keys U D L R F B (Y turns the whole cube · Shift = counter-clockwise)</div></div>
   <div class="bar">
     <div id="caption"></div>
     <div class="tokens" id="tokens"><span class="done">Pick an algorithm on the left, or use the move buttons.</span></div>
@@ -537,6 +545,7 @@ const stickerMat = Object.fromEntries(Object.entries(COLORS).map(([f, c]) => [f,
 
 function build() {
   cube.clear();
+  clearRoles();
   for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
     const c = new THREE.Mesh(boxGeo, boxMat);
     c.position.set(x, y, z);
@@ -569,18 +578,59 @@ const HL = {
 // only call when no turn is in flight (pivot groups have no home)
 function highlight(mode) {
   hl = mode;
-  paint(c => !mode || HL[mode](c.userData.home), 0.12);
+  paint(roles && !mode ? roleAlpha : c => !mode || HL[mode](c.userData.home) ? 1 : 0.12);
 }
-function paint(isOn, dim) {
+function paint(alpha) {
   for (const c of cube.children) {
-    const on = isOn(c);
-    c.material = on ? boxMat : dimBox;
+    const a = alpha(c);
+    c.material = a === 1 ? boxMat : dimBox;
     for (const s of c.children) {
-      s.material.transparent = !on;
-      s.material.opacity = on ? 1 : dim;
+      s.material.transparent = a < 1;
+      s.material.opacity = a;
       s.material.needsUpdate = true;
     }
   }
+}
+
+// a case's roles: pieces it brings into place (with a ghost where each lands) and solved pieces it must leave alone
+let roles = null, shownK = 0;
+const ghosts = new THREE.Group();
+scene.add(ghosts);
+const ghostBox = new THREE.MeshBasicMaterial({ color: 0x3b5bdb, transparent: true, opacity: 0.45, depthWrite: false });
+const roleAlpha = c => ({ move: 1, keep: 0.45 })[roles.get(c)] ?? 0.1;
+const legend = document.getElementById('legend');
+function clearRoles() {
+  roles = null;
+  ghosts.clear();
+  legend.hidden = true;
+}
+// lessons whose cases put a piece into a slot, and the pieces each one builds
+const SCOPE = { 1: h => h.y === -1 && kind(h) === 2, 2: h => h.y === -1, 3: h => h.y < 1, 10: h => h.y < 1 };
+function ranks() {
+  const S = pieceStates();
+  return new Map(cube.children.map((c, j) => [c, S[j].solved ? 2 : S[j].placed ? 1 : 0]));
+}
+function ghostOf(c) {
+  const g = c.clone();
+  g.material = ghostBox;
+  for (const s of g.children) s.material = Object.assign(s.material.clone(), { transparent: true, depthWrite: false });
+  ghosts.add(g);
+}
+async function findRoles() {
+  const inScope = SCOPE[shownK];
+  if (!inScope) return;
+  const before = ranks();
+  for (const t of tokens) await turn(t, 0);
+  roles = new Map();
+  for (const [c, r] of ranks()) {
+    const h = c.userData.home;
+    if (!inScope(h) || kind(h) < 2) continue;
+    if (r > before.get(c)) roles.set(c, 'move'), ghostOf(c);
+    else if (r === 2 && before.get(c) === 2) roles.set(c, 'keep');
+  }
+  for (const t of [...tokens].reverse()) await turn(invert(t), 0);
+  if (!ghosts.children.length) return clearRoles();
+  legend.hidden = false;
 }
 
 const FACE_NAMES = { R:'right', L:'left', U:'top', D:'bottom', F:'front', B:'back', y:'whole cube' };
@@ -604,7 +654,7 @@ function preview(move, why, part = '') {
     return;
   }
   const [axis, layer, dir] = MOVES[move[0]];
-  paint(c => layer === null || Math.round(c.position[axis]) === layer, 0.25);
+  paint(roles ? roleAlpha : c => layer === null || Math.round(c.position[axis]) === layer ? 1 : 0.25);
   arrow.visible = true;
   arrow.rotation.set(0, 0, 0);
   arrow.position.set(0, 0, 0);
@@ -667,11 +717,13 @@ function renderTokens() {
 
 function showStep() {
   renderTokens();
+  ghosts.visible = i < tokens.length;
   const G = groups(), gi = G.findIndex(g => g.includes(i));
   const part = whys[i] && G.length > 1 ? `Part ${gi + 1} of ${G.length} · move ${G[gi].indexOf(i) + 1} of ${G[gi].length}` : '';
   if (i < tokens.length) return preview(tokens[i], whys[i], part);
   preview(null);
   caption.innerHTML = !tokens.length ? ''
+    : roles ? '<b>Done!</b> The piece is in place, and everything that was solved is still solved.'
     : hl === 'custom' ? '<b>Done!</b> The highlighted pieces are the only ones it changed. Everything else is back where it started.'
     : current && current[2] && current[2].join(' ') === current[0] && !current[3] ? '<b>Done!</b> Nothing changed: every piece is back where it started.'
     : '<b>Done!</b> That case is solved. Hit Replay to watch it again.';
@@ -691,6 +743,8 @@ function load(alg, why = [], bg = [], mark = null) {
     tokens = parse(alg);
     whys = why;
     for (const t of [...tokens].reverse()) await turn(invert(t), 0);
+    if (!mark) await findRoles();
+    highlight(hl);
     i = 0;
     showStep();
   });
@@ -723,6 +777,7 @@ const play = () => enqueue(async () => {
   if (id === runId) setPlaying(false);
 });
 const free = m => (runId++, enqueue(async () => {
+  clearRoles();
   tokens = [];
   showStep();
   await turn(m, speed());
@@ -926,6 +981,7 @@ const nav = document.getElementById('nav'), lessonEl = document.getElementById('
 function show(k) {
   nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.k === k));
   const L = LESSONS[k];
+  shownK = k;
   practiceSol = '';
   const ins = INSIGHTS[k];
   lessonEl.innerHTML = L.body + L.algs.map(a => `<div class="alg"><b>${a.name}</b><code>${a.alg}</code></div>`).join('')
@@ -1094,8 +1150,10 @@ const ro = new ResizeObserver(() => {
   camera.updateProjectionMatrix();
 });
 ro.observe(view);
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop(now => {
   controls.update();
+  const a = 0.65 + 0.3 * Math.sin(now / 250);
+  for (const g of ghosts.children) for (const s of g.children) s.material.opacity = a;
   renderer.render(scene, camera);
 });
 
