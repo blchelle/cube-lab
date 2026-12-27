@@ -125,7 +125,7 @@
     <button id="next">Step ›</button>
     <button id="play">▶ Play</button>
     <button id="replay">↺ Replay</button>
-    <label>Speed <input id="speed" type="range" min="80" max="900" value="400" style="direction:rtl"></label>
+    <label>Speed <input id="speed" type="range" min="80" max="900" value="400"></label>
     <span class="grow"></span>
     <button id="scramble">Scramble</button>
     <button id="reset">Reset cube</button>
@@ -651,7 +651,7 @@ const parse = alg => alg.split(/\s+/).filter(Boolean);
 // --- player: every action goes through one queue so clicks never overlap animations ---
 let queue = Promise.resolve();
 const enqueue = fn => queue = queue.then(fn);
-const speed = () => +document.getElementById('speed').value;
+const speed = () => 980 - document.getElementById('speed').value;
 let tokens = [], i = 0, current = null;
 
 let whys = [];
